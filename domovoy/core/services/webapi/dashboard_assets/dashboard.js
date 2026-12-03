@@ -455,6 +455,7 @@ async function loadHistory(force = false) {
   historyRequest = controller;
   historyData = undefined;
   $("history-plot").hidden = true;
+  $("history-legend").replaceChildren();
   $("history-message").textContent = entity ? "Loading history…" : "No entities are exposed.";
   if (!entity) return;
 
@@ -467,6 +468,7 @@ async function loadHistory(force = false) {
     if (controller.signal.aborted || controller !== historyRequest || historyApp !== active) return;
     const unit = detail.updates.find(update => update.id === entity)?.unit;
     historyData = {...data, unit};
+    renderHistoryLegend(data.chart);
     drawHistory();
   } catch (error) {
     if (controller.signal.aborted || controller !== historyRequest || historyApp !== active) return;
@@ -474,19 +476,41 @@ async function loadHistory(force = false) {
   }
 }
 
+const historyColors = ["--accent", "--history-second", "--history-third"];
+
+function renderHistoryLegend(chart) {
+  const legend = $("history-legend");
+  legend.replaceChildren();
+  if (!chart) return;
+  const items = chart.series.map((series, index) => [series.label, historyColors[index % historyColors.length]]);
+  if (chart.activity) {
+    items.push([chart.activity.label, "--history-active"], [chart.activity.inactive_label, "--border"]);
+  }
+  for (const [label, color] of items) {
+    const key = element("span", label);
+    key.style.setProperty("--series-color", `var(${color})`);
+    legend.append(key);
+  }
+}
+
 function drawHistory() {
   if (!historyData || $("updates-panel").hidden || !$("history-section").open) return;
-  const {start, end, points, unit} = historyData;
-  const known = points.filter(([, state]) => !["unknown", "unavailable", ""].includes(state));
-  $("history-message").textContent = known.length ? "" : "No recorded readings or states in this range.";
+  const {start, end, points, chart} = historyData;
+  const unit = chart?.unit || historyData.unit;
+  const validState = state => state !== null && !["unknown", "unavailable", ""].includes(state);
+  const series = chart?.series ?? [{points}];
+  const activity = chart?.activity;
+  const known = series.flatMap(trace => trace.points.filter(([, state]) => validState(state)));
+  const hasData = known.length || activity?.points.some(([, value]) => value !== null);
+  $("history-message").textContent = hasData ? "" : "No recorded readings or states in this range.";
   const plot = $("history-plot");
-  plot.hidden = !known.length;
-  if (!known.length) return;
+  plot.hidden = !hasData;
+  if (!hasData) return;
 
-  const numeric = known.every(([, state]) => Number.isFinite(Number(state)));
+  const numeric = !!chart || known.every(([, state]) => Number.isFinite(Number(state)));
   const states = numeric ? [] : [...new Set(known.map(([, state]) => state))].sort();
-  let min = numeric ? Infinity : 0;
-  let max = numeric ? -Infinity : states.length - 1;
+  let min = numeric && known.length ? Infinity : 0;
+  let max = numeric ? (known.length ? -Infinity : 0) : states.length - 1;
   if (numeric) {
     for (const [, state] of known) {
       min = Math.min(min, Number(state));
@@ -495,7 +519,7 @@ function drawHistory() {
   }
   const span = max - min;
   const labels = numeric
-    ? Array.from({length: span ? 5 : 1}, (_, index) => min + span * index / 4)
+    ? Array.from({length: known.length ? (span ? 5 : 1) : 0}, (_, index) => min + span * index / 4)
     : states.map((_, index) => index);
 
   const {width, height} = plot.getBoundingClientRect();
@@ -509,10 +533,10 @@ function drawHistory() {
   const format = value => numeric
     ? value.toLocaleString(undefined, {maximumSignificantDigits: 6}) + (unit ? " " + unit : "")
     : states[value];
-  const left = Math.min(width / 3, Math.max(...labels.map(value => ctx.measureText(format(value)).width)) + 12);
+  const left = Math.min(width / 3, Math.max(0, ...labels.map(value => ctx.measureText(format(value)).width)) + 12);
   const right = width - 8;
   const top = 12;
-  const bottom = height - 28;
+  const bottom = height - (activity ? 50 : 28);
   const x = timestamp => left + (right - left) * (Math.min(end, Math.max(start, timestamp)) - start) / (end - start);
   const y = value => span ? bottom - (bottom - top) * (value - min) / span : (top + bottom) / 2;
   const colors = getComputedStyle(plot);
@@ -532,26 +556,39 @@ function drawHistory() {
   ctx.textAlign = "right";
   ctx.fillText(date.format(end * 1000), right, height - 10, (right - left) / 2 - 4);
 
-  ctx.strokeStyle = colors.getPropertyValue("--accent");
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  let previousY;
-  for (const [timestamp, state] of points) {
-    const position = x(timestamp);
-    if (previousY !== undefined) ctx.lineTo(position, previousY);
-    if (["unknown", "unavailable", ""].includes(state)) {
-      previousY = undefined;
-      continue;
+  for (const [index, trace] of series.entries()) {
+    ctx.strokeStyle = colors.getPropertyValue(historyColors[index % historyColors.length]);
+    ctx.beginPath();
+    let previousY;
+    for (const [timestamp, state] of trace.points) {
+      const position = x(timestamp);
+      if (previousY !== undefined) ctx.lineTo(position, previousY);
+      if (!validState(state)) {
+        previousY = undefined;
+        continue;
+      }
+      const currentY = y(numeric ? Number(state) : states.indexOf(state));
+      if (previousY === undefined) ctx.moveTo(position, currentY);
+      else ctx.lineTo(position, currentY);
+      previousY = currentY;
     }
-    const currentY = y(numeric ? Number(state) : states.indexOf(state));
-    if (previousY === undefined) ctx.moveTo(position, currentY);
-    else ctx.lineTo(position, currentY);
-    previousY = currentY;
+    if (previousY !== undefined) ctx.lineTo(right, previousY);
+    ctx.stroke();
   }
-  if (previousY !== undefined) ctx.lineTo(right, previousY);
-  ctx.stroke();
-  const latest = known.at(-1)[1];
-  plot.setAttribute("aria-label", `Entity state over time. Last recorded value: ${latest}${unit ? " " + unit : ""}.`);
+
+  if (activity) {
+    for (const [index, [timestamp, value]] of activity.points.entries()) {
+      if (value === null) continue;
+      const stop = activity.points[index + 1]?.[0] ?? end;
+      ctx.fillStyle = colors.getPropertyValue(value ? "--history-active" : "--border");
+      ctx.fillRect(x(timestamp), bottom + 8, x(stop) - x(timestamp), 10);
+    }
+  }
+  const latest = known.at(-1)?.[1];
+  plot.setAttribute("aria-label", chart
+    ? [...series.map(trace => trace.label), activity?.label].filter(Boolean).join(", ") + " over time."
+    : `Entity state over time. Last recorded value: ${latest}${unit ? " " + unit : ""}.`);
 }
 
 $("history-section").addEventListener("toggle", () => {

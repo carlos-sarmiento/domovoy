@@ -10,13 +10,19 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from typing import cast
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp import encode_basic_auth, web
 from aiohttp.test_utils import TestClient, TestServer
 
 from domovoy.applications import AppConfigBase
-from domovoy.applications.dashboard import AppDashboard, DashboardArtifact, DashboardConfig
+from domovoy.applications.dashboard import (
+    AppDashboard,
+    DashboardArtifact,
+    DashboardConfig,
+    DashboardHistoryChart,
+    DashboardHistorySeries,
+)
 from domovoy.core.app_infra import AppStatus, AppWrapper
 from domovoy.core.engine.engine import AppEngine
 from domovoy.core.services.webapi.dashboard import WebDashboard
@@ -59,6 +65,7 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
                 logger=logger,
                 app=SimpleNamespace(
                     dashboard=SPEC,
+                    get_dashboard_history=lambda entity: self.history_transform(entity),
                     get_dashboard_artifacts=lambda: (
                         DashboardArtifact(entity_id="sensor.room", label="Room temperature"),
                     ),
@@ -73,6 +80,7 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
                 ),
             ),
         )
+        self.history_transform = Mock(return_value=None)
         self.save = AsyncMock()
         self.dashboard = WebDashboard("test-token", AsyncMock(return_value={"example": self.wrapper}), self.save)
         self.dashboard.watch(self.wrapper)
@@ -119,6 +127,28 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
         assert command.await_args
         assert command.await_args.args[0] == "history/history_during_period"
         assert command.await_args.args[1]["entity_ids"] == ["sensor.room"]
+
+    async def test_history_function_receives_recorded_attributes_and_update_timestamp(self) -> None:
+        command = cast("AsyncMock", self.wrapper.app.hass.send_raw_command)
+        command.return_value = {"climate.room": [{"lu": 456, "lc": 123, "s": "heat", "a": {"temperature": 21}}]}
+        transform = Mock(return_value=DashboardHistoryChart(
+            series=[DashboardHistorySeries(label="Target", points=[(456, 21)])],
+        ))
+        self.history_transform.return_value = transform
+        response = await self.client.get(
+            "/dashboard/api/apps/example/history", params={"entity": "climate.room"}, headers=self.auth,
+        )
+        assert response.status == 200
+        data = await response.json()
+        sample, = transform.call_args.args[0]
+        assert sample.timestamp == 456
+        assert sample.attributes == {"temperature": 21}
+        assert data["chart"]["series"] == [{"label": "Target", "points": [[456, 21]]}]
+        assert command.await_args
+        args = command.await_args.args[1]
+        assert args["minimal_response"] is False
+        assert args["no_attributes"] is False
+        assert args["significant_changes_only"] is False
 
     async def test_validates_csrf_editability_and_entity_domain_before_save(self) -> None:
         url = "/dashboard/api/apps/example"

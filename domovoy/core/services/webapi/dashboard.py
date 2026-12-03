@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
+from domovoy.applications.dashboard import DashboardHistorySample
 from domovoy.core.app_infra import AppStatus
 from domovoy.plugins.hass.exceptions import HassError
 
@@ -187,6 +188,7 @@ class WebDashboard:
         if entity_id not in observed:
             raise web.HTTPNotFound(text="Entity is not exposed by this app.")
 
+        transform = wrapper.app.get_dashboard_history(entity_id)
         end = datetime.now(UTC)
         start = end - timedelta(hours=int(hours))
         try:
@@ -196,22 +198,33 @@ class WebDashboard:
                     "entity_ids": [entity_id],
                     "start_time": start.isoformat(),
                     "end_time": end.isoformat(),
-                    "minimal_response": True,
-                    "no_attributes": True,
+                    "minimal_response": transform is None,
+                    "no_attributes": transform is None,
+                    "significant_changes_only": transform is None,
                 },
             )
         except HassError as error:
             raise web.HTTPBadGateway(text="Home Assistant history is unavailable.") from error
         records = result.get(entity_id) if isinstance(result, dict) else None
-        points = []
+        samples = []
         if isinstance(records, list):
             for record in records:
                 if isinstance(record, dict):
                     timestamp = record.get("lu", record.get("lc"))
                     value = record.get("s")
                     if isinstance(timestamp, (int, float)) and isinstance(value, str):
-                        points.append([timestamp, value])
-        return web.json_response({"start": start.timestamp(), "end": end.timestamp(), "points": points})
+                        attributes = record.get("a")
+                        samples.append(DashboardHistorySample(
+                            timestamp=timestamp,
+                            state=value,
+                            attributes=attributes if isinstance(attributes, dict) else {},
+                        ))
+        response: dict[str, object] = {"start": start.timestamp(), "end": end.timestamp()}
+        if transform is None:
+            response["points"] = [[sample.timestamp, sample.state] for sample in samples]
+        else:
+            response["chart"] = asdict(transform(samples))
+        return web.json_response(response)
 
     async def app(self, request: web.Request) -> web.Response:
         wrapper = await self._lookup(request)
