@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from logging import DEBUG, WARNING
+from pathlib import Path
 from typing import Any, ParamSpec
 
 from domovoy.applications import (
@@ -22,6 +24,8 @@ from domovoy.core.services.callback_register import CallbackRegister
 from domovoy.core.services.event_listener import EventListener
 from domovoy.core.services.service import DomovoyServiceResources
 from domovoy.core.services.webapi import DomovoyWebApi
+from domovoy.core.services.webapi.dashboard import WebDashboard
+from domovoy.core.services.webapi.dashboard_settings import DashboardSettings, SettingValue
 from domovoy.plugins.callbacks import (
     CallbacksPlugin,
 )
@@ -101,6 +105,16 @@ class AppEngine:
             ),
             self.__event_listener,
         )
+        self.__dashboard_lock = asyncio.Lock()
+        self.__dashboard_settings: DashboardSettings | None = None
+        self.__dashboard: WebDashboard | None = None
+        if web_ui := get_main_config().web_ui:
+            if token := os.environ.get("DOMOVOY_WEB_UI_TOKEN"):
+                self.__dashboard_settings = DashboardSettings(Path(web_ui.settings_file))
+                self.__dashboard = WebDashboard(token, self.__get_all_apps_by_name, self.__save_dashboard_settings)
+            else:
+                _logcore.warning("Web UI is disabled because DOMOVOY_WEB_UI_TOKEN is missing")
+
         self.__webapi = DomovoyWebApi(
             DomovoyServiceResources(
                 start_dependent_apps_callback=self.__build_start_apps_using_service_callback(),
@@ -108,6 +122,7 @@ class AppEngine:
                 get_all_apps_by_name=self.__get_all_apps_by_name,
                 config={"address": "0.0.0.0", "port": 8081},  # noqa: S104 We bind to all interfaces because Domovoy is intended to run inside a docker container
             ),
+            dashboard=self.__dashboard,
         )
 
     async def start(self) -> None:
@@ -131,6 +146,21 @@ class AppEngine:
             for name, registration in self.__app_registrations.items()
             if registration.active_instance is not None
         }
+
+    async def __save_dashboard_settings(self, wrapper: AppWrapper, changes: dict[str, SettingValue]) -> None:
+        async with self.__dashboard_lock:
+            settings = self.__dashboard_settings
+            registration = self.__app_registrations.get(wrapper.app_name)
+            if settings is None or registration is None or registration.active_instance is not wrapper:
+                raise ValueError("The app reloaded. Refresh the dashboard before saving again.")
+            name = registration.app_name
+            previous = settings.overrides.get(name, {})
+            settings.save(name, previous | changes)
+            await self.__reload_app(registration)
+            if registration.active_instance is None or registration.active_instance.status != AppStatus.RUNNING:
+                settings.save(name, previous)
+                await self.__start_app(registration)
+                raise ValueError("The app failed to start with these settings. Previous settings were restored.")
 
     async def register_app(
         self,
@@ -195,8 +225,15 @@ class AppEngine:
             "Initializing AppWrapper for {app_name}",
             app_name=app_registration.get_app_name_for_logs(),
         )
+        config = app_registration.config
+        if self.__dashboard_settings is not None:
+            config = self.__dashboard_settings.apply(
+                app_registration.app_name,
+                config,
+                app_registration.app_class.dashboard,
+            )
         wrapper = AppWrapper(
-            config=app_registration.config,
+            config=config,
             app_name=app_registration.app_name,
             class_name=app_registration.app_class.__name__,
             module_name=app_registration.app_class.__module__,
@@ -252,7 +289,7 @@ class AppEngine:
             class_name=app_registration.app_class.__name__,
         )
         wrapper.app = app_registration.app_class(
-            app_registration.config,
+            config,
             meta,
             logmodule,
             callbacks,
@@ -263,6 +300,8 @@ class AppEngine:
         )
 
         self.__app_registrations[app_registration.app_name].active_instance = wrapper
+        if self.__dashboard is not None:
+            self.__dashboard.watch(wrapper)
 
         return wrapper
 
@@ -355,6 +394,8 @@ class AppEngine:
             "Clearing active instance for {app_name}",
             app_name=registration.get_app_name_for_logs(),
         )
+        if self.__dashboard is not None and registration.active_instance is not None:
+            self.__dashboard.forget(registration.active_instance)
         self.__app_registrations[registration.app_name].active_instance = None
 
     async def terminate_app_from_files(

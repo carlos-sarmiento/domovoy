@@ -1,0 +1,222 @@
+"""Optional authenticated app dashboard on the Domovoy web server."""
+
+from __future__ import annotations
+
+import logging
+import secrets
+from base64 import b64decode
+from collections import deque
+from dataclasses import asdict, is_dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from aiohttp import web
+
+from domovoy.core.app_infra import AppStatus
+
+from .dashboard_settings import validate_value
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from domovoy.core.app_infra import AppWrapper
+    from domovoy.plugins.hass.core import EntityState
+
+    from .dashboard_settings import SettingValue
+
+ASSETS = Path(__file__).with_name("dashboard_assets")
+
+
+class AppLogBuffer(logging.Handler):
+    def __init__(self, wrapper: AppWrapper) -> None:
+        super().__init__(logging.INFO)
+        self.app_id = str(id(wrapper))
+        self.lines: deque[str] = deque(maxlen=120)
+        self.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if getattr(record, "app_id", None) == self.app_id:
+            self.lines.append(self.format(record)[:4000])
+
+    def snapshot(self) -> list[str]:
+        self.acquire()
+        try:
+            return list(self.lines)
+        finally:
+            self.release()
+
+
+class WebDashboard:
+    def __init__(
+        self,
+        token: str,
+        get_apps: Callable[[], Awaitable[dict[str, AppWrapper]]],
+        save_settings: Callable[[AppWrapper, dict[str, SettingValue]], Awaitable[None]],
+    ) -> None:
+        self._token = token.encode()
+        self._csrf = secrets.token_urlsafe()
+        self._get_apps = get_apps
+        self._save_settings = save_settings
+        self._logs: dict[int, tuple[logging.Logger, AppLogBuffer]] = {}
+
+    def watch(self, wrapper: AppWrapper) -> None:
+        spec = wrapper.app.dashboard
+        if spec is None or not spec.show_logs:
+            return
+        logger = wrapper.logger
+        while isinstance(logger, logging.LoggerAdapter):
+            logger = logger.logger
+        handler = AppLogBuffer(wrapper)
+        logger.addHandler(handler)
+        self._logs[id(wrapper)] = (logger, handler)
+
+    def forget(self, wrapper: AppWrapper) -> None:
+        log = self._logs.pop(id(wrapper), None)
+        if log:
+            logger, handler = log
+            logger.removeHandler(handler)
+            handler.close()
+
+    @web.middleware
+    async def authenticate(
+        self,
+        request: web.Request,
+        handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
+    ) -> web.StreamResponse:
+        if request.path != "/dashboard" and not request.path.startswith("/dashboard/"):
+            return await handler(request)
+        scheme, _, credentials = request.headers.get("Authorization", "").partition(" ")
+        try:
+            decoded = b64decode(credentials, validate=True) if scheme.lower() == "basic" else b""
+        except ValueError:
+            decoded = b""
+        username, separator, password = decoded.partition(b":")
+        if username != b"domovoy" or not separator or not secrets.compare_digest(password, self._token):
+            raise web.HTTPUnauthorized(headers={"WWW-Authenticate": 'Basic realm="Domovoy", charset="UTF-8"'})
+        response = await handler(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        )
+        return response
+
+    def routes(self) -> list[web.AbstractRouteDef]:
+        return [
+            web.get("/dashboard", self.redirect),
+            web.get("/dashboard/", self.index),
+            web.static("/dashboard/assets", ASSETS),
+            web.get("/dashboard/api/apps", self.apps),
+            web.get("/dashboard/api/apps/{app}", self.app),
+            web.put("/dashboard/api/apps/{app}", self.save),
+        ]
+
+    async def redirect(self, _request: web.Request) -> web.StreamResponse:
+        raise web.HTTPFound("/dashboard/")
+
+    async def index(self, _request: web.Request) -> web.FileResponse:
+        return web.FileResponse(ASSETS / "index.html")
+
+    async def apps(self, _request: web.Request) -> web.Response:
+        return web.json_response(
+            [
+                {"name": name, "title": wrapper.app.dashboard.title, "status": wrapper.status}
+                for name, wrapper in (await self._get_apps()).items()
+                if wrapper.app.dashboard is not None
+            ],
+        )
+
+    async def _lookup(self, request: web.Request) -> AppWrapper:
+        wrapper = (await self._get_apps()).get(request.match_info["app"])
+        if wrapper is None or wrapper.app.dashboard is None:
+            raise web.HTTPNotFound
+        return wrapper
+
+    @staticmethod
+    def _entity(state: EntityState) -> dict[str, str]:
+        return {
+            "id": str(state.entity_id),
+            "name": str(state.attributes.get("friendly_name") or state.entity_id),
+            "state": str(state.state),
+            "updated": state.last_updated.isoformat(),
+            "unit": str(state.attributes.get("unit_of_measurement") or ""),
+        }
+
+    async def app(self, request: web.Request) -> web.Response:
+        wrapper = await self._lookup(request)
+        spec = wrapper.app.dashboard
+        if spec is None:
+            raise web.HTTPNotFound
+        fields = []
+        watched = set(spec.entities)
+        domains = set()
+        for field in spec.fields:
+            if not is_dataclass(wrapper.config) or not hasattr(wrapper.config, field.name):
+                continue
+            value = getattr(wrapper.config, field.name)
+            try:
+                value = validate_value(field, value)
+            except ValueError:
+                continue
+            fields.append(asdict(field) | {"value": value})
+            if field.kind == "entity" and isinstance(value, str):
+                watched.add(value)
+            elif field.kind == "entities" and isinstance(value, list):
+                watched.update(value)
+            if field.editable:
+                domains.update(field.domains)
+        states = {str(state.entity_id): state for state in wrapper.app.hass.get_all_entities()}
+        log = self._logs.get(id(wrapper))
+        return web.json_response(
+            {
+                "title": spec.title,
+                "status": wrapper.status,
+                "fields": fields,
+                "choices": [
+                    self._entity(state) for state in states.values() if state.entity_id.get_domain() in domains
+                ],
+                "updates": [
+                    self._entity(states[entity_id])
+                    if entity_id in states
+                    else {"id": entity_id, "name": entity_id, "state": "Unavailable", "updated": "", "unit": ""}
+                    for entity_id in sorted(watched)
+                ],
+                "logs": log[1].snapshot() if log else None,
+                "csrf": self._csrf,
+            },
+        )
+
+    async def save(self, request: web.Request) -> web.Response:
+        if not secrets.compare_digest(request.headers.get("X-Domovoy-CSRF", "").encode(), self._csrf.encode()):
+            raise web.HTTPForbidden
+        wrapper = await self._lookup(request)
+        spec = wrapper.app.dashboard
+        if spec is None or wrapper.status != AppStatus.RUNNING or not is_dataclass(wrapper.config):
+            raise web.HTTPConflict(text="App configuration is unavailable.")
+        try:
+            payload = await request.json()
+        except ValueError as error:
+            raise web.HTTPBadRequest(text="Expected a JSON object.") from error
+        if not isinstance(payload, dict) or not payload:
+            raise web.HTTPBadRequest(text="Choose a setting to change.")
+        fields = {field.name: field for field in spec.fields if field.editable}
+        entities = {str(state.entity_id) for state in wrapper.app.hass.get_all_entities()}
+        changes: dict[str, SettingValue] = {}
+        for key, value in payload.items():
+            field = fields.get(key)
+            if field is None or not hasattr(wrapper.config, key):
+                raise web.HTTPBadRequest(text="This setting is not editable.")
+            try:
+                previous = validate_value(field, getattr(wrapper.config, key))
+                allowed = entities.copy()
+                if field.kind == "entity" and isinstance(previous, str):
+                    allowed.add(previous)
+                elif field.kind == "entities" and isinstance(previous, list):
+                    allowed.update(previous)
+                changes[key] = validate_value(field, value, allowed)
+            except ValueError as error:
+                raise web.HTTPBadRequest(text=str(error)) from error
+        try:
+            await self._save_settings(wrapper, changes)
+        except ValueError as error:
+            raise web.HTTPConflict(text=str(error)) from error
+        return web.json_response({"saved": True})

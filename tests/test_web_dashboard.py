@@ -1,0 +1,153 @@
+# ruff: noqa: S101
+from __future__ import annotations
+
+import asyncio
+import datetime
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from typing import cast
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import AsyncMock, patch
+
+from aiohttp import encode_basic_auth, web
+from aiohttp.test_utils import TestClient, TestServer
+
+from domovoy.applications import AppConfigBase
+from domovoy.applications.dashboard import AppDashboard, DashboardField
+from domovoy.core.app_infra import AppStatus, AppWrapper
+from domovoy.core.engine.engine import AppEngine
+from domovoy.core.services.webapi.dashboard import WebDashboard
+from domovoy.core.services.webapi.dashboard_settings import DashboardSettings
+from domovoy.plugins.hass.core import EntityState
+from domovoy.plugins.hass.entity_id import EntityID
+
+
+@dataclass(frozen=True)
+class ExampleConfig(AppConfigBase):
+    thermostat: str = "climate.room"
+    interval: int = 5
+    internal: str = "not part of the dashboard"
+
+
+SPEC = AppDashboard(
+    title="Example",
+    fields=(
+        DashboardField(name="thermostat", label="Thermostat", kind="entity", domains=("climate",)),
+        DashboardField(name="interval", label="Interval", kind="integer", minimum=1, editable=False),
+    ),
+    entities=("sensor.room",),
+    show_logs=True,
+)
+
+
+def state(entity_id: str, value: str) -> EntityState:
+    now = datetime.datetime.now(datetime.UTC)
+    return EntityState(EntityID(entity_id), value, now, now, {}, {})
+
+
+class WebDashboardTests(IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        logger = logging.getLogger("test-dashboard")
+        logger.setLevel(logging.INFO)
+        self.wrapper = cast(
+            "AppWrapper",
+            SimpleNamespace(
+                config=ExampleConfig(),
+                app_name="example",
+                status=AppStatus.RUNNING,
+                logger=logger,
+                app=SimpleNamespace(
+                    dashboard=SPEC,
+                    hass=SimpleNamespace(
+                        get_all_entities=lambda: [
+                            state("climate.room", "heat"),
+                            state("climate.bedroom", "idle"),
+                            state("sensor.room", "20.5"),
+                        ],
+                    ),
+                ),
+            ),
+        )
+        self.save = AsyncMock()
+        self.dashboard = WebDashboard("test-token", AsyncMock(return_value={"example": self.wrapper}), self.save)
+        self.dashboard.watch(self.wrapper)
+        logger.info("in-scope log", extra={"app_id": str(id(self.wrapper))})
+        logger.warning("unrelated app log", extra={"app_id": "another"})
+        server = web.Application(middlewares=[self.dashboard.authenticate])
+        server.add_routes(self.dashboard.routes())
+        self.client = await self.enterAsyncContext(TestClient(TestServer(server)))
+        self.auth = {"Authorization": encode_basic_auth("domovoy", "test-token")}
+
+    async def asyncTearDown(self) -> None:
+        self.dashboard.forget(self.wrapper)
+
+    async def test_requires_auth_and_exposes_only_declared_information(self) -> None:
+        response = await self.client.get("/dashboard/")
+        assert response.status == 401
+        response = await self.client.get("/dashboard/assets/dashboard.js")
+        assert response.status == 401
+
+        response = await self.client.get("/dashboard/api/apps/example", headers=self.auth)
+        assert response.status == 200
+        data = await response.json()
+        assert {field["name"] for field in data["fields"]} == {"thermostat", "interval"}
+        assert {choice["id"] for choice in data["choices"]} == {"climate.room", "climate.bedroom"}
+        assert {row["id"] for row in data["updates"]} == {"climate.room", "sensor.room"}
+        assert len(data["logs"]) == 1
+        assert "in-scope log" in data["logs"][0]
+
+    async def test_validates_csrf_editability_and_entity_domain_before_save(self) -> None:
+        url = "/dashboard/api/apps/example"
+        response = await self.client.get(url, headers=self.auth)
+        csrf = (await response.json())["csrf"]
+        response = await self.client.put(url, headers=self.auth, json={"thermostat": "climate.bedroom"})
+        assert response.status == 403
+        headers = {"X-Domovoy-CSRF": csrf}
+        for change in ({"thermostat": "sensor.room"}, {"thermostat": "climate.unknown"}, {"interval": 10}):
+            response = await self.client.put(url, headers=self.auth | headers, json=change)
+            assert response.status == 400
+        self.save.assert_not_called()
+
+        response = await self.client.put(url, headers=self.auth | headers, json={"thermostat": "climate.bedroom"})
+        assert response.status == 200
+        self.save.assert_awaited_once_with(self.wrapper, {"thermostat": "climate.bedroom"})
+
+    async def test_settings_reload_keeps_code_defaults_and_only_applies_editable_fields(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "web-ui.json"
+            DashboardSettings(path).save(
+                "example", {"thermostat": "climate.bedroom", "interval": 50, "internal": "bad"},
+            )
+            original = ExampleConfig()
+            result = DashboardSettings(path).apply("example", original, SPEC)
+            assert result == ExampleConfig(thermostat="climate.bedroom")
+            assert original.thermostat == "climate.room"
+
+    async def test_failed_app_reload_restores_previous_settings(self) -> None:
+        with TemporaryDirectory() as directory:
+            settings = DashboardSettings(Path(directory) / "web-ui.json")
+            settings.save("example", {"thermostat": "climate.room"})
+            engine = object.__new__(AppEngine)
+            registration = SimpleNamespace(app_name="example", active_instance=self.wrapper)
+
+            async def failed_reload(_registration: object) -> None:
+                registration.active_instance = None
+
+            restart = AsyncMock()
+            with (
+                patch.object(engine, "_AppEngine__dashboard_lock", asyncio.Lock(), create=True),
+                patch.object(engine, "_AppEngine__dashboard_settings", settings, create=True),
+                patch.object(engine, "_AppEngine__app_registrations", {"example": registration}, create=True),
+                patch.object(engine, "_AppEngine__reload_app", failed_reload),
+                patch.object(engine, "_AppEngine__start_app", restart),
+                self.assertRaisesRegex(ValueError, "Previous settings were restored"),  # noqa: PT027
+            ):
+                await engine._AppEngine__save_dashboard_settings(  # type: ignore[attr-defined]  # noqa: SLF001
+                    self.wrapper, {"thermostat": "climate.bedroom"},
+                )
+
+            assert settings.overrides["example"] == {"thermostat": "climate.room"}
+            restart.assert_awaited_once_with(registration)

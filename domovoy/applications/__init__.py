@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, ClassVar, TypeVar
 
 if TYPE_CHECKING:
+    from domovoy.applications.dashboard import AppDashboard
     from domovoy.plugins.callbacks import CallbacksPlugin
     from domovoy.plugins.hass import HassPlugin
     from domovoy.plugins.logger import LoggerPlugin
@@ -24,6 +25,7 @@ TConfig = TypeVar("TConfig", bound=AppConfigBase)  # , contravariant=True)
 
 
 class AppBaseWithoutConfig:
+    dashboard: ClassVar[AppDashboard | None] = None
     meta: MetaPlugin
     hass: HassPlugin
     callbacks: CallbacksPlugin

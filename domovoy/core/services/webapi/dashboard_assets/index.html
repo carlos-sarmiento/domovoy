@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Domovoy</title>
+  <link rel="stylesheet" href="./assets/dashboard.css">
+  <script src="./assets/dashboard.js" type="module"></script>
+</head>
+<body>
+  <header><strong>Domovoy</strong><span id="connection" role="status">Connecting</span></header>
+  <div class="layout">
+    <aside><h2>Apps</h2><nav id="apps" aria-label="Apps"></nav></aside>
+    <main>
+      <h1 id="title">Apps</h1>
+      <p id="empty" hidden>No apps have declared a dashboard.</p>
+      <div id="panels" hidden>
+        <section aria-labelledby="settings-title">
+          <h2 id="settings-title">Configuration</h2>
+          <form id="form">
+            <div id="fields"></div>
+            <button id="save" type="submit" disabled>Save settings</button>
+          </form>
+          <p id="message" role="status"></p>
+        </section>
+        <section aria-labelledby="updates-title">
+          <h2 id="updates-title">Entity updates</h2>
+          <div class="table"><table>
+            <thead><tr><th>Entity</th><th>State</th><th>Last updated</th></tr></thead>
+            <tbody id="states"></tbody>
+          </table></div>
+          <p id="no-updates" hidden>No entities are exposed.</p>
+        </section>
+        <section id="log-panel" aria-labelledby="log-title" hidden>
+          <h2 id="log-title">App logs</h2>
+          <pre id="logs" tabindex="0"></pre>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
