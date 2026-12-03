@@ -135,7 +135,9 @@ function setting(field) {
 
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 
-function selectTab(selected, focus = false, collapse = false) {
+function selectTab(selected, focus = false, collapse = false, updateUrl = true) {
+  const hash = collapse ? "#collapsed" : "#" + selected.id.replace(/-tab$/, "");
+  if (updateUrl && location.hash !== hash) history.pushState(null, "", hash);
   for (const tab of tabs) {
     const active = tab === selected && !collapse;
     tab.setAttribute("aria-selected", String(active));
@@ -561,3 +563,13 @@ $("history-entity").addEventListener("change", () => loadHistory());
 $("history-range").addEventListener("change", () => loadHistory());
 $("history-refresh").addEventListener("click", () => loadHistory(true));
 new ResizeObserver(drawHistory).observe($("history-plot"));
+
+function restoreTab() {
+  const tab = tabs.find(item => "#" + item.id.replace(/-tab$/, "") === location.hash);
+  const focused = tabs.find(item => item.tabIndex === 0);
+  const collapsed = location.hash === "#collapsed";
+  selectTab(tab ?? (collapsed ? focused : undefined) ?? tabs[0], false, collapsed, false);
+}
+
+window.addEventListener("hashchange", restoreTab);
+restoreTab();
