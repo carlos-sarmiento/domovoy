@@ -161,7 +161,7 @@ class AppEngine:
             try:
                 await self.__reload_app(registration)
                 if registration.active_instance is None or registration.active_instance.status != AppStatus.RUNNING:
-                    raise RuntimeError("App failed to start with staged settings")
+                    raise RuntimeError("App failed to start with staged settings")  # noqa: TRY301
                 settings.save(name, candidate)
             except Exception as error:
                 settings.staged.pop(name, None)

@@ -140,7 +140,7 @@ class DashboardSettings:
             stored = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(stored, dict) or not all(isinstance(entry, dict) for entry in stored.values()):
                 msg = "Expected an object of per-app settings"
-                raise ValueError(msg)
+                raise ValueError(msg)  # noqa: TRY301
             self.overrides = stored
         except FileNotFoundError:
             pass
