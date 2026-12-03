@@ -143,14 +143,38 @@ for (const [index, tab] of tabs.entries()) {
   });
 }
 
+function groupSettings(fields) {
+  const groups = new Map();
+  for (const field of fields) {
+    const key = field.group?.key ?? "";
+    if (!groups.has(key)) {
+      groups.set(key, { label: field.group?.label ?? "General", fields: [] });
+    }
+    groups.get(key).fields.push(field);
+  }
+  return [...groups.values()];
+}
+
+function settingsSection(group) {
+  const fieldset = element("fieldset");
+  fieldset.append(element("legend", group.label), ...group.fields.map(setting));
+  return fieldset;
+}
+
 function renderEntities() {
   const bindings = detail.fields.filter(field => field.kind === "entity" || field.kind === "entities");
-  $("bindings").replaceChildren(...bindings.map(field => {
-    const group = element("div");
-    group.append(element("dt", field.label));
-    const ids = field.kind === "entities" ? field.value : [field.value];
-    group.append(element("dd", ids.join(", ") || "None selected"));
-    return group;
+  $("bindings").replaceChildren(...groupSettings(bindings).map(group => {
+    const section = element("section");
+    section.className = "binding-group";
+    const list = element("dl");
+    for (const field of group.fields) {
+      const row = element("div");
+      const ids = field.kind === "entities" ? field.value : [field.value];
+      row.append(element("dt", field.label), element("dd", ids.join(", ") || "None selected"));
+      list.append(row);
+    }
+    section.append(element("h3", group.label), list);
+    return section;
   }));
   $("no-bindings").hidden = !!bindings.length;
   const names = new Map(detail.updates.map(entity => [entity.id, entity.name]));
@@ -168,7 +192,7 @@ function renderDetail(rebuild) {
   $("connection").textContent = detail.status;
   if (rebuild) {
     $("fields").replaceChildren(...(detail.fields.length
-      ? detail.fields.map(setting) : [element("p", "No settings are exposed.")]));
+      ? groupSettings(detail.fields).map(settingsSection) : [element("p", "No settings are exposed.")]));
     $("save").disabled = !drafts.size || saving;
   }
 

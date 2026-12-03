@@ -51,8 +51,14 @@ pre { margin: .5rem 0 0; max-height: 24rem; overflow-y: auto; white-space: pre-w
 .tabs { display: flex; gap: .45rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .tabs button[aria-selected=true] { background: #254338; color: var(--accent); border-color: var(--accent); }
 #bindings { margin: 0 0 1rem; }
-#bindings > div { display: grid; grid-template-columns: minmax(8rem, .8fr) 1.2fr; gap: .55rem; padding: .45rem 0; border-bottom: 1px solid var(--border); }
-#bindings dd { margin: 0; overflow-wrap: anywhere; }
+.binding-group dl > div { display: grid; grid-template-columns: minmax(8rem, .8fr) 1.2fr; gap: .55rem; padding: .45rem 0; border-bottom: 1px solid var(--border); }
+.binding-group dd { margin: 0; overflow-wrap: anywhere; }
 #artifacts { padding-inline-start: 1.2rem; }
 #artifacts li { margin-bottom: .45rem; }
-@media (max-width: 620px) { #bindings > div { grid-template-columns: 1fr; gap: .15rem; } }
+@media (max-width: 620px) { .binding-group dl > div { grid-template-columns: 1fr; gap: .15rem; } }
+
+fieldset { min-width: 0; margin: 0 0 .9rem; padding: .45rem .75rem .6rem; border: 1px solid var(--border); border-radius: .4rem; }
+legend { padding: 0 .3rem; font-weight: 650; }
+.binding-group { border: 0; padding: .25rem 0; margin-bottom: .6rem; }
+.binding-group h3 { margin: 0; font-size: .95rem; }
+.binding-group dl { margin: 0; }

@@ -25,6 +25,12 @@ _LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
+class SettingGroup:
+    key: str
+    label: str
+
+
+@dataclass(frozen=True)
 class Setting:
     name: str
     label: str
@@ -35,12 +41,14 @@ class Setting:
     maximum: int | None
     editable: bool
     path: tuple[str | int, ...]
+    group: SettingGroup | None
 
 
 def discover_settings(
     config: object,
     path: tuple[str | int, ...] = (),
     prefix: str = "",
+    group: SettingGroup | None = None,
 ) -> Iterator[Setting]:
     if not is_dataclass(config) or isinstance(config, type):
         return
@@ -50,13 +58,23 @@ def discover_settings(
         name = ".".join(str(part) for part in field_path)
         options = field.metadata.get("dashboard")
         label = (options.label if isinstance(options, DashboardConfig) else None) or field.name.replace(
-            "_", " ",
+            "_",
+            " ",
         ).capitalize()
         if is_dataclass(value):
-            yield from discover_settings(value, field_path, f"{prefix}{label} · ")
+            if group is None:
+                yield from discover_settings(value, field_path, group=SettingGroup(name, label))
+            else:
+                yield from discover_settings(value, field_path, f"{prefix}{label} · ", group)
         elif isinstance(value, (list, tuple)) and value and all(is_dataclass(item) for item in value):
             for index, item in enumerate(value):
-                yield from discover_settings(item, (*field_path, index), f"{prefix}{label} {index + 1} · ")
+                item_label = f"{label} {index + 1}"
+                if group is None:
+                    yield from discover_settings(
+                        item, (*field_path, index), group=SettingGroup(f"{name}.{index}", item_label),
+                    )
+                else:
+                    yield from discover_settings(item, (*field_path, index), f"{prefix}{item_label} · ", group)
         elif isinstance(options, DashboardConfig):
             kind: SettingKind
             if isinstance(value, bool):
@@ -80,6 +98,7 @@ def discover_settings(
                 options.maximum,
                 options.editable,
                 field_path,
+                group,
             )
 
 

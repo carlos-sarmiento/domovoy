@@ -20,7 +20,7 @@ from domovoy.applications.dashboard import AppDashboard, DashboardArtifact, Dash
 from domovoy.core.app_infra import AppStatus, AppWrapper
 from domovoy.core.engine.engine import AppEngine
 from domovoy.core.services.webapi.dashboard import WebDashboard
-from domovoy.core.services.webapi.dashboard_settings import DashboardSettings
+from domovoy.core.services.webapi.dashboard_settings import DashboardSettings, discover_settings
 from domovoy.plugins.hass.core import EntityState
 from domovoy.plugins.hass.entity_id import EntityID
 
@@ -190,6 +190,32 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
             response = await client.put(url, json=change)
             assert response.status == 403
             response = await client.put(
-                url, headers={"X-Domovoy-CSRF": data["csrf"], "If-Match": data["revision"]}, json=change,
+                url,
+                headers={"X-Domovoy-CSRF": data["csrf"], "If-Match": data["revision"]},
+                json=change,
             )
             assert response.status == 200
+
+    async def test_configuration_roots_create_independent_sections(self) -> None:
+        @dataclass
+        class Nested:
+            limit: int = field(default=12, metadata={"dashboard": DashboardConfig(label="Limit")})
+
+        @dataclass
+        class Config:
+            title: str = field(default="Test", metadata={"dashboard": DashboardConfig()})
+            boiler: Nested = field(default_factory=Nested)
+            trvs: list[Nested] = field(
+                default_factory=lambda: [Nested(), Nested()],
+                metadata={"dashboard": DashboardConfig(label="TRV")},
+            )
+
+        settings = list(discover_settings(Config()))
+        assert [setting.name for setting in settings] == ["title", "boiler.limit", "trvs.0.limit", "trvs.1.limit"]
+        assert [setting.group.label if setting.group else None for setting in settings] == [
+            None,
+            "Boiler",
+            "TRV 1",
+            "TRV 2",
+        ]
+        assert [setting.label for setting in settings[1:]] == ["Limit", "Limit", "Limit"]

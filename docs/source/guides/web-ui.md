@@ -66,7 +66,9 @@ register_app(app_class=RoomComfortApp, app_name="room_comfort", config=RoomConfi
 
 Only dataclass fields marked with `DashboardConfig` are exposed. Domovoy
 infers inputs for strings, integers, booleans, and entity IDs or lists with
-declared domains. Nested dataclasses and lists of dataclasses are supported.
+declared domains. Top-level configuration objects form sections and repeated objects get
+numbered sections. Standalone fields appear under **General**. An object's
+`DashboardConfig` label can name its section.
 Set `editable=False` to display a field without accepting edits. Artifacts
 returned by `get_dashboard_artifacts()` always appear read-only. Avoid
 declaring secrets as dashboard fields or writing secrets to app logs.
