@@ -112,5 +112,7 @@ class LovelaceTests(IsolatedAsyncioTestCase):
 
         current = self.dashboards[self.path]
         assert current is not None
-        assert "new" in str(current) and "wide" in str(current) and "keep" in str(current)
+        assert "new" in str(current)
+        assert "wide" in str(current)
+        assert "keep" in str(current)
         assert self.commands.count("lovelace/config/save") == 1
