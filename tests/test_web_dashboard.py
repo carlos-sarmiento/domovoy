@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -16,7 +16,7 @@ from aiohttp import encode_basic_auth, web
 from aiohttp.test_utils import TestClient, TestServer
 
 from domovoy.applications import AppConfigBase
-from domovoy.applications.dashboard import AppDashboard, DashboardField
+from domovoy.applications.dashboard import AppDashboard, DashboardArtifact, DashboardConfig
 from domovoy.core.app_infra import AppStatus, AppWrapper
 from domovoy.core.engine.engine import AppEngine
 from domovoy.core.services.webapi.dashboard import WebDashboard
@@ -27,20 +27,18 @@ from domovoy.plugins.hass.entity_id import EntityID
 
 @dataclass(frozen=True)
 class ExampleConfig(AppConfigBase):
-    thermostat: str = "climate.room"
-    interval: int = 5
+    thermostat: str = field(
+        default="climate.room",
+        metadata={"dashboard": DashboardConfig(label="Thermostat", domains=("climate",))},
+    )
+    interval: int = field(
+        default=5,
+        metadata={"dashboard": DashboardConfig(label="Interval", minimum=1, editable=False)},
+    )
     internal: str = "not part of the dashboard"
 
 
-SPEC = AppDashboard(
-    title="Example",
-    fields=(
-        DashboardField(name="thermostat", label="Thermostat", kind="entity", domains=("climate",)),
-        DashboardField(name="interval", label="Interval", kind="integer", minimum=1, editable=False),
-    ),
-    entities=("sensor.room",),
-    show_logs=True,
-)
+SPEC = AppDashboard(title="Example", show_logs=True)
 
 
 def state(entity_id: str, value: str) -> EntityState:
@@ -61,6 +59,9 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
                 logger=logger,
                 app=SimpleNamespace(
                     dashboard=SPEC,
+                    get_dashboard_artifacts=lambda: (
+                        DashboardArtifact(entity_id="sensor.room", label="Room temperature"),
+                    ),
                     hass=SimpleNamespace(
                         get_all_entities=lambda: [
                             state("climate.room", "heat"),
@@ -105,7 +106,13 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
         csrf = (await response.json())["csrf"]
         response = await self.client.put(url, headers=self.auth, json={"thermostat": "climate.bedroom"})
         assert response.status == 403
-        headers = {"X-Domovoy-CSRF": csrf}
+        headers = {"X-Domovoy-CSRF": csrf, "If-Match": WebDashboard.revision(self.wrapper)}
+        stale = await self.client.put(
+            url,
+            headers=self.auth | headers | {"If-Match": "old"},
+            json={"thermostat": "climate.bedroom"},
+        )
+        assert stale.status == 409
         for change in ({"thermostat": "sensor.room"}, {"thermostat": "climate.unknown"}, {"interval": 10}):
             response = await self.client.put(url, headers=self.auth | headers, json=change)
             assert response.status == 400
@@ -119,10 +126,11 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "web-ui.json"
             DashboardSettings(path).save(
-                "example", {"thermostat": "climate.bedroom", "interval": 50, "internal": "bad"},
+                "example",
+                {"thermostat": "climate.bedroom", "interval": 50, "internal": "bad"},
             )
             original = ExampleConfig()
-            result = DashboardSettings(path).apply("example", original, SPEC)
+            result = DashboardSettings(path).apply("example", original)
             assert result == ExampleConfig(thermostat="climate.bedroom")
             assert original.thermostat == "climate.room"
 
@@ -131,9 +139,11 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
             settings = DashboardSettings(Path(directory) / "web-ui.json")
             settings.save("example", {"thermostat": "climate.room"})
             engine = object.__new__(AppEngine)
-            registration = SimpleNamespace(app_name="example", active_instance=self.wrapper)
+            registration = SimpleNamespace(app_name="example", config=ExampleConfig(), active_instance=self.wrapper)
 
             async def failed_reload(_registration: object) -> None:
+                assert DashboardSettings(settings.path).overrides["example"]["thermostat"] == "climate.room"
+                assert settings.staged["example"]["thermostat"] == "climate.bedroom"
                 registration.active_instance = None
 
             restart = AsyncMock()
@@ -146,8 +156,20 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
                 self.assertRaisesRegex(ValueError, "Previous settings were restored"),  # noqa: PT027
             ):
                 await engine._AppEngine__save_dashboard_settings(  # type: ignore[attr-defined]  # noqa: SLF001
-                    self.wrapper, {"thermostat": "climate.bedroom"},
+                    self.wrapper,
+                    {"thermostat": "climate.bedroom"},
                 )
 
             assert settings.overrides["example"] == {"thermostat": "climate.room"}
             restart.assert_awaited_once_with(registration)
+
+    async def test_damaged_storage_and_stale_overrides_keep_defaults(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "web-ui.json"
+            path.write_text("{bad", encoding="utf-8")
+            with self.assertLogs("domovoy.core.services.webapi.dashboard_settings", "WARNING"):
+                settings = DashboardSettings(path)
+            assert settings.apply("example", ExampleConfig()) == ExampleConfig()
+            settings.save("example", {"thermostat": "sensor.old"})
+            with self.assertLogs("domovoy.core.services.webapi.dashboard_settings", "WARNING"):
+                assert settings.apply("example", ExampleConfig()) == ExampleConfig()

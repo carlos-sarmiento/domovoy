@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, ClassVar, TypeVar
 
 if TYPE_CHECKING:
-    from domovoy.applications.dashboard import AppDashboard
+    from domovoy.applications.dashboard import AppDashboard, DashboardArtifact
     from domovoy.plugins.callbacks import CallbacksPlugin
     from domovoy.plugins.hass import HassPlugin
     from domovoy.plugins.logger import LoggerPlugin
@@ -51,6 +51,10 @@ class AppBaseWithoutConfig:
         self.log = log
         self.utils = utils
         self.time = time
+
+    def get_dashboard_artifacts(self) -> tuple[DashboardArtifact, ...]:
+        """Return the read-only entities produced or monitored by this app."""
+        return ()
 
     async def initialize(self) -> None:
         """Initialize the App when it is started.

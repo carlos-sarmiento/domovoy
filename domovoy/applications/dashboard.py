@@ -1,16 +1,13 @@
-"""Declarations for an app's optional Domovoy web dashboard."""
+"""Configuration and artifact declarations for the Domovoy web UI."""
 
 from dataclasses import dataclass
-from typing import Literal
 
 
 @dataclass(frozen=True, kw_only=True)
-class DashboardField:
-    """An explicitly exposed field on the app's dataclass configuration."""
+class DashboardConfig:
+    """Metadata for an exposed dataclass field. The UI infers its control."""
 
-    name: str
-    label: str
-    kind: Literal["text", "integer", "boolean", "entity", "entities"] = "text"
+    label: str | None = None
     domains: tuple[str, ...] = ()
     minimum: int | None = None
     maximum: int | None = None
@@ -18,10 +15,14 @@ class DashboardField:
 
 
 @dataclass(frozen=True, kw_only=True)
-class AppDashboard:
-    """Settings and runtime data an app wants to show in the web UI."""
+class DashboardArtifact:
+    """A Home Assistant entity displayed without editing controls."""
 
+    entity_id: str
+    label: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class AppDashboard:
     title: str
-    fields: tuple[DashboardField, ...] = ()
-    entities: tuple[str, ...] = ()
     show_logs: bool = False

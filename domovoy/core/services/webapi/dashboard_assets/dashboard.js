@@ -3,6 +3,7 @@ const drafts = new Map();
 let active;
 let detail;
 let saving = false;
+let draftRevision;
 
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -31,6 +32,7 @@ function selectEntity(choices, placeholder) {
 }
 
 function record(field, value) {
+  if (!drafts.size) draftRevision = detail.revision;
   if (JSON.stringify(value) === JSON.stringify(field.value)) drafts.delete(field.name);
   else drafts.set(field.name, value);
   $("save").disabled = !drafts.size || saving;
@@ -170,8 +172,14 @@ async function refresh(rebuild = false) {
       return button;
     }));
   }
+  const changed = detail?.revision !== result.revision ||
+    JSON.stringify(detail?.choices.map(({id, name}) => ({id, name}))) !==
+    JSON.stringify(result.choices.map(({id, name}) => ({id, name})));
+  if (drafts.size && draftRevision !== result.revision) {
+    $("message").textContent = "Settings changed elsewhere. Reopen this page to discard stale edits.";
+  }
   detail = result;
-  renderDetail(rebuild);
+  renderDetail(rebuild || (!drafts.size && changed));
 }
 
 function showError(error) {
@@ -188,7 +196,7 @@ $("form").addEventListener("submit", async event => {
   try {
     await request("apps/" + encodeURIComponent(active), {
       method: "PUT",
-      headers: {"Content-Type": "application/json", "X-Domovoy-CSRF": detail.csrf},
+      headers: {"Content-Type": "application/json", "X-Domovoy-CSRF": detail.csrf, "If-Match": draftRevision},
       body: JSON.stringify(Object.fromEntries(drafts)),
     });
     drafts.clear();

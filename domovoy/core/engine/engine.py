@@ -154,13 +154,24 @@ class AppEngine:
             if settings is None or registration is None or registration.active_instance is not wrapper:
                 raise ValueError("The app reloaded. Refresh the dashboard before saving again.")
             name = registration.app_name
-            previous = settings.overrides.get(name, {})
-            settings.save(name, previous | changes)
-            await self.__reload_app(registration)
-            if registration.active_instance is None or registration.active_instance.status != AppStatus.RUNNING:
-                settings.save(name, previous)
-                await self.__start_app(registration)
-                raise ValueError("The app failed to start with these settings. Previous settings were restored.")
+            if wrapper.status != AppStatus.RUNNING:
+                raise ValueError("The app is not running.")
+            candidate = settings.compatible_overrides(name, registration.config) | changes
+            settings.staged[name] = candidate
+            try:
+                await self.__reload_app(registration)
+                if registration.active_instance is None or registration.active_instance.status != AppStatus.RUNNING:
+                    raise RuntimeError("App failed to start with staged settings")
+                settings.save(name, candidate)
+            except Exception as error:
+                settings.staged.pop(name, None)
+                if registration.active_instance is not None:
+                    await self.__reload_app(registration)
+                else:
+                    await self.__start_app(registration)
+                raise ValueError("The settings could not be applied. Previous settings were restored.") from error
+            finally:
+                settings.staged.pop(name, None)
 
     async def register_app(
         self,
@@ -226,11 +237,10 @@ class AppEngine:
             app_name=app_registration.get_app_name_for_logs(),
         )
         config = app_registration.config
-        if self.__dashboard_settings is not None:
+        if self.__dashboard_settings is not None and app_registration.app_class.dashboard is not None:
             config = self.__dashboard_settings.apply(
                 app_registration.app_name,
                 config,
-                app_registration.app_class.dashboard,
             )
         wrapper = AppWrapper(
             config=config,

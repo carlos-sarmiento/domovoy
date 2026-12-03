@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import secrets
 from base64 import b64decode
 from collections import deque
 from dataclasses import asdict, is_dataclass
+from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -14,7 +16,7 @@ from aiohttp import web
 
 from domovoy.core.app_infra import AppStatus
 
-from .dashboard_settings import validate_value
+from .dashboard_settings import discover_settings, validate_value
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -83,8 +85,6 @@ class WebDashboard:
         request: web.Request,
         handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
     ) -> web.StreamResponse:
-        if request.path != "/dashboard" and not request.path.startswith("/dashboard/"):
-            return await handler(request)
         scheme, _, credentials = request.headers.get("Authorization", "").partition(" ")
         try:
             decoded = b64decode(credentials, validate=True) if scheme.lower() == "basic" else b""
@@ -147,24 +147,39 @@ class WebDashboard:
         if spec is None:
             raise web.HTTPNotFound
         fields = []
-        watched = set(spec.entities)
+        artifacts = {item.entity_id: item.label for item in wrapper.app.get_dashboard_artifacts()}
         domains = set()
-        for field in spec.fields:
-            if not is_dataclass(wrapper.config) or not hasattr(wrapper.config, field.name):
-                continue
-            value = getattr(wrapper.config, field.name)
+        for field in discover_settings(wrapper.config):
             try:
-                value = validate_value(field, value)
+                value = validate_value(field, field.value)
             except ValueError:
                 continue
             fields.append(asdict(field) | {"value": value})
             if field.kind == "entity" and isinstance(value, str):
-                watched.add(value)
+                artifacts.setdefault(value, None)
             elif field.kind == "entities" and isinstance(value, list):
-                watched.update(value)
+                for entity_id in value:
+                    artifacts.setdefault(entity_id, None)
             if field.editable:
                 domains.update(field.domains)
         states = {str(state.entity_id): state for state in wrapper.app.hass.get_all_entities()}
+        updates = []
+        for entity_id, label in sorted(artifacts.items()):
+            state = states.get(entity_id)
+            update = (
+                self._entity(state)
+                if state
+                else {
+                    "id": entity_id,
+                    "name": entity_id,
+                    "state": "Unavailable",
+                    "updated": "",
+                    "unit": "",
+                }
+            )
+            if label:
+                update["name"] = label
+            updates.append(update)
         log = self._logs.get(id(wrapper))
         return web.json_response(
             {
@@ -174,16 +189,17 @@ class WebDashboard:
                 "choices": [
                     self._entity(state) for state in states.values() if state.entity_id.get_domain() in domains
                 ],
-                "updates": [
-                    self._entity(states[entity_id])
-                    if entity_id in states
-                    else {"id": entity_id, "name": entity_id, "state": "Unavailable", "updated": "", "unit": ""}
-                    for entity_id in sorted(watched)
-                ],
+                "updates": updates,
+                "revision": self.revision(wrapper),
                 "logs": log[1].snapshot() if log else None,
                 "csrf": self._csrf,
             },
         )
+
+    @staticmethod
+    def revision(wrapper: AppWrapper) -> str:
+        fields = [(field.name, field.value) for field in discover_settings(wrapper.config)]
+        return sha256(json.dumps([id(wrapper), fields], sort_keys=True).encode()).hexdigest()
 
     async def save(self, request: web.Request) -> web.Response:
         if not secrets.compare_digest(request.headers.get("X-Domovoy-CSRF", "").encode(), self._csrf.encode()):
@@ -198,15 +214,17 @@ class WebDashboard:
             raise web.HTTPBadRequest(text="Expected a JSON object.") from error
         if not isinstance(payload, dict) or not payload:
             raise web.HTTPBadRequest(text="Choose a setting to change.")
-        fields = {field.name: field for field in spec.fields if field.editable}
+        if request.headers.get("If-Match") != self.revision(wrapper):
+            raise web.HTTPConflict(text="Settings changed. Refresh before saving again.")
+        fields = {field.name: field for field in discover_settings(wrapper.config) if field.editable}
         entities = {str(state.entity_id) for state in wrapper.app.hass.get_all_entities()}
         changes: dict[str, SettingValue] = {}
         for key, value in payload.items():
             field = fields.get(key)
-            if field is None or not hasattr(wrapper.config, key):
+            if field is None:
                 raise web.HTTPBadRequest(text="This setting is not editable.")
             try:
-                previous = validate_value(field, getattr(wrapper.config, key))
+                previous = validate_value(field, field.value)
                 allowed = entities.copy()
                 if field.kind == "entity" and isinstance(previous, str):
                     allowed.add(previous)
