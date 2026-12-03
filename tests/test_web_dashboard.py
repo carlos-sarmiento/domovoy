@@ -96,6 +96,7 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
         data = await response.json()
         assert {field["name"] for field in data["fields"]} == {"thermostat", "interval"}
         assert {choice["id"] for choice in data["choices"]} == {"climate.room", "climate.bedroom"}
+        assert data["artifacts"] == ["sensor.room"]
         assert {row["id"] for row in data["updates"]} == {"climate.room", "sensor.room"}
         assert len(data["logs"]) == 1
         assert "in-scope log" in data["logs"][0]

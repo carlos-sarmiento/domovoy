@@ -116,6 +116,53 @@ function setting(field) {
   return label;
 }
 
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+
+function selectTab(selected, focus = false) {
+  for (const tab of tabs) {
+    const active = tab === selected;
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+    $(tab.getAttribute("aria-controls")).hidden = !active;
+  }
+  if (focus) selected.focus();
+}
+
+for (const [index, tab] of tabs.entries()) {
+  tab.addEventListener("click", () => selectTab(tab));
+  tab.addEventListener("keydown", event => {
+    const next = {
+      ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+      ArrowRight: (index + 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectTab(tabs[next], true);
+  });
+}
+
+function renderEntities() {
+  const bindings = detail.fields.filter(field => field.kind === "entity" || field.kind === "entities");
+  $("bindings").replaceChildren(...bindings.map(field => {
+    const group = element("div");
+    group.append(element("dt", field.label));
+    const ids = field.kind === "entities" ? field.value : [field.value];
+    group.append(element("dd", ids.join(", ") || "None selected"));
+    return group;
+  }));
+  $("no-bindings").hidden = !!bindings.length;
+  const names = new Map(detail.updates.map(entity => [entity.id, entity.name]));
+  $("artifacts").replaceChildren(...detail.artifacts.map(id => {
+    const name = names.get(id) ?? id;
+    const row = element("li", name);
+    if (name !== id) row.append(element("small", id));
+    return row;
+  }));
+  $("no-artifacts").hidden = !!detail.artifacts.length;
+}
+
 function renderDetail(rebuild) {
   $("title").textContent = detail.title;
   $("connection").textContent = detail.status;
@@ -125,7 +172,10 @@ function renderDetail(rebuild) {
     $("save").disabled = !drafts.size || saving;
   }
 
-  $("states").replaceChildren(...detail.updates.map(entity => {
+  renderEntities();
+  $("states").replaceChildren(...[...detail.updates]
+    .sort((a, b) => (b.updated || "").localeCompare(a.updated || ""))
+    .map(entity => {
     const row = element("tr");
     const name = element("td", entity.name);
     if (entity.name !== entity.id) name.append(element("small", entity.id));
@@ -134,7 +184,8 @@ function renderDetail(rebuild) {
     return row;
   }));
   $("no-updates").hidden = !!detail.updates.length;
-  $("log-panel").hidden = detail.logs === null;
+  $("logs-disabled").hidden = detail.logs !== null;
+  $("logs").hidden = detail.logs === null;
   $("logs").textContent = detail.logs?.join("\n") || "No log entries yet.";
 }
 

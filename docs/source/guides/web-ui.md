@@ -73,6 +73,7 @@ declaring secrets as dashboard fields or writing secrets to app logs.
 
 The UI saves overrides and reloads the affected app. It rejects invalid
 settings and restores the previous configuration if the app fails to start.
-The entity panel displays Home Assistant's cached state and update timestamp
-for declared and selected entities. The log buffer holds recent messages for
-the running app instance.
+The **Entities** tab lists configured bindings and read-only artifacts.
+**Updates** shows the latest cached Home Assistant states and timestamps,
+and **Logs** shows recent messages for the running app instance. Edit
+settings on the **Configuration** tab.

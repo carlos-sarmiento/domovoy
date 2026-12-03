@@ -158,6 +158,7 @@ class WebDashboard:
             raise web.HTTPNotFound
         fields = []
         artifacts = {item.entity_id: item.label for item in wrapper.app.get_dashboard_artifacts()}
+        observed = dict(artifacts)
         domains = set()
         for field in discover_settings(wrapper.config):
             try:
@@ -166,15 +167,15 @@ class WebDashboard:
                 continue
             fields.append(asdict(field) | {"value": value})
             if field.kind == "entity" and isinstance(value, str):
-                artifacts.setdefault(value, None)
+                observed.setdefault(value, None)
             elif field.kind == "entities" and isinstance(value, list):
                 for entity_id in value:
-                    artifacts.setdefault(entity_id, None)
+                    observed.setdefault(entity_id, None)
             if field.editable:
                 domains.update(field.domains)
         states = {str(state.entity_id): state for state in wrapper.app.hass.get_all_entities()}
         updates = []
-        for entity_id, label in sorted(artifacts.items()):
+        for entity_id, label in sorted(observed.items()):
             state = states.get(entity_id)
             update = (
                 self._entity(state)
@@ -199,6 +200,7 @@ class WebDashboard:
                 "choices": [
                     self._entity(state) for state in states.values() if state.entity_id.get_domain() in domains
                 ],
+                "artifacts": sorted(artifacts),
                 "updates": updates,
                 "revision": self.revision(wrapper),
                 "logs": log[1].snapshot() if log else None,
