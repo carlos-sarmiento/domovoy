@@ -8,6 +8,7 @@ import secrets
 from base64 import b64decode
 from collections import deque
 from dataclasses import asdict, is_dataclass
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from ipaddress import ip_address
 from pathlib import Path
@@ -16,6 +17,7 @@ from typing import TYPE_CHECKING
 from aiohttp import web
 
 from domovoy.core.app_infra import AppStatus
+from domovoy.plugins.hass.exceptions import HassError
 
 from .dashboard_settings import discover_settings, validate_value
 
@@ -118,6 +120,7 @@ class WebDashboard:
             web.get("/dashboard/api/apps", self.apps),
             web.get("/dashboard/api/apps/{app}", self.app),
             web.put("/dashboard/api/apps/{app}", self.save),
+            web.get("/dashboard/api/apps/{app}/history", self.history),
         ]
 
     async def redirect(self, _request: web.Request) -> web.StreamResponse:
@@ -151,11 +154,10 @@ class WebDashboard:
             "unit": str(state.attributes.get("unit_of_measurement") or ""),
         }
 
-    async def app(self, request: web.Request) -> web.Response:
-        wrapper = await self._lookup(request)
-        spec = wrapper.app.dashboard
-        if spec is None:
-            raise web.HTTPNotFound
+    @staticmethod
+    def _dashboard_entities(
+        wrapper: AppWrapper,
+    ) -> tuple[list[dict[str, object]], dict[str, str | None], dict[str, str | None], set[str]]:
         fields = []
         artifacts = {item.entity_id: item.label for item in wrapper.app.get_dashboard_artifacts()}
         observed = dict(artifacts)
@@ -173,6 +175,50 @@ class WebDashboard:
                     observed.setdefault(entity_id, None)
             if field.editable:
                 domains.update(field.domains)
+        return fields, artifacts, observed, domains
+
+    async def history(self, request: web.Request) -> web.Response:
+        wrapper = await self._lookup(request)
+        entity_id = request.query.get("entity", "")
+        hours = request.query.get("hours", "24")
+        if hours not in {"6", "24", "168"}:
+            raise web.HTTPBadRequest(text="Invalid history range.")
+        _, _, observed, _ = self._dashboard_entities(wrapper)
+        if entity_id not in observed:
+            raise web.HTTPNotFound(text="Entity is not exposed by this app.")
+
+        end = datetime.now(UTC)
+        start = end - timedelta(hours=int(hours))
+        try:
+            result = await wrapper.app.hass.send_raw_command(
+                "history/history_during_period",
+                {
+                    "entity_ids": [entity_id],
+                    "start_time": start.isoformat(),
+                    "end_time": end.isoformat(),
+                    "minimal_response": True,
+                    "no_attributes": True,
+                },
+            )
+        except HassError as error:
+            raise web.HTTPBadGateway(text="Home Assistant history is unavailable.") from error
+        records = result.get(entity_id) if isinstance(result, dict) else None
+        points = []
+        if isinstance(records, list):
+            for record in records:
+                if isinstance(record, dict):
+                    timestamp = record.get("lu", record.get("lc"))
+                    value = record.get("s")
+                    if isinstance(timestamp, (int, float)) and isinstance(value, str):
+                        points.append([timestamp, value])
+        return web.json_response({"start": start.timestamp(), "end": end.timestamp(), "points": points})
+
+    async def app(self, request: web.Request) -> web.Response:
+        wrapper = await self._lookup(request)
+        spec = wrapper.app.dashboard
+        if spec is None:
+            raise web.HTTPNotFound
+        fields, artifacts, observed, domains = self._dashboard_entities(wrapper)
         states = {str(state.entity_id): state for state in wrapper.app.hass.get_all_entities()}
         updates = []
         for entity_id, label in sorted(observed.items()):

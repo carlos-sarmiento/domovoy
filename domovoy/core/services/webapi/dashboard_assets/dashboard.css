@@ -75,3 +75,9 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #raw-config { width: 100%; resize: vertical; color: inherit; background: #11191e; border: 1px solid var(--border); border-radius: .35rem; padding: .7rem; font: .92rem/1.55 ui-monospace, monospace; }
 #raw-config:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .raw-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.history-controls { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; }
+.history-controls label { grid-template-columns: auto minmax(0, 1fr); }
+.history-controls select { min-width: 0; }
+#history-message { margin: .4rem 0; color: var(--muted); }
+#history-message:empty { display: none; }
+#history-plot { display: block; width: 100%; height: 15rem; margin-top: .5rem; }

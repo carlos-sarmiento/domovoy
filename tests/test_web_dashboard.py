@@ -63,6 +63,7 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
                         DashboardArtifact(entity_id="sensor.room", label="Room temperature"),
                     ),
                     hass=SimpleNamespace(
+                        send_raw_command=AsyncMock(),
                         get_all_entities=lambda: [
                             state("climate.room", "heat"),
                             state("climate.bedroom", "idle"),
@@ -100,6 +101,24 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
         assert {row["id"] for row in data["updates"]} == {"climate.room", "sensor.room"}
         assert len(data["logs"]) == 1
         assert "in-scope log" in data["logs"][0]
+
+    async def test_history_only_queries_configured_entities_and_artifacts(self) -> None:
+        url = "/dashboard/api/apps/example/history"
+        command = cast("AsyncMock", self.wrapper.app.hass.send_raw_command)
+        command.return_value = {"sensor.room": [{"lu": 123, "s": "20.5"}, {"lc": 456, "s": "unavailable"}]}
+        response = await self.client.get(url, params={"entity": "climate.bedroom"}, headers=self.auth)
+        assert response.status == 404
+        response = await self.client.get(url, params={"entity": "sensor.room", "hours": "200"}, headers=self.auth)
+        assert response.status == 400
+        command.assert_not_awaited()
+        response = await self.client.get(url, params={"entity": "sensor.room", "hours": "6"}, headers=self.auth)
+        assert response.status == 200
+        data = await response.json()
+        assert data["end"] - data["start"] == 21600
+        assert data["points"] == [[123, "20.5"], [456, "unavailable"]]
+        assert command.await_args
+        assert command.await_args.args[0] == "history/history_during_period"
+        assert command.await_args.args[1]["entity_ids"] == ["sensor.room"]
 
     async def test_validates_csrf_editability_and_entity_domain_before_save(self) -> None:
         url = "/dashboard/api/apps/example"

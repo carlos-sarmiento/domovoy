@@ -57,6 +57,20 @@
           </details>
         </section>
         <section id="updates-panel" role="tabpanel" aria-labelledby="updates-tab" hidden>
+          <details id="history-section" class="app-section" open>
+            <summary>Entity history</summary>
+            <div class="history-controls">
+              <label>Entity <select id="history-entity"></select></label>
+              <label>Range <select id="history-range">
+                <option value="6">6 hours</option>
+                <option value="24" selected>24 hours</option>
+                <option value="168">7 days</option>
+              </select></label>
+              <button id="history-refresh" type="button">Refresh</button>
+            </div>
+            <p id="history-message" role="status"></p>
+            <canvas id="history-plot" role="img" aria-label="Entity state over time" hidden></canvas>
+          </details>
           <details class="app-section" open>
             <summary>Entity updates</summary>
             <div class="table"><table>

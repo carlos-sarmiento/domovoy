@@ -143,6 +143,7 @@ function selectTab(selected, focus = false, collapse = false) {
     $(tab.getAttribute("aria-controls")).hidden = !active;
   }
   if (focus) selected.focus();
+  loadHistory();
 }
 
 for (const [index, tab] of tabs.entries()) {
@@ -303,6 +304,8 @@ function renderDetail(rebuild) {
     return row;
   }));
   $("no-updates").hidden = !!detail.updates.length;
+  renderHistoryPicker();
+  loadHistory();
   $("logs-disabled").hidden = detail.logs !== null;
   $("logs").hidden = detail.logs === null;
   $("logs").textContent = detail.logs?.join("\n") || "No log entries yet.";
@@ -417,3 +420,144 @@ refresh(true).catch(showError);
 setInterval(() => {
   if (!saving) refresh(!detail).catch(() => { $("connection").textContent = "Reconnecting"; });
 }, 5000);
+
+let historyApp;
+let historyKey;
+let historyRequest;
+let historyData;
+
+function renderHistoryPicker() {
+  const picker = $("history-entity");
+  const selected = historyApp === active ? picker.value : "";
+  const options = detail.updates.map(entity => [entity.id, entity.name]);
+  if (historyApp !== active || JSON.stringify(options) !== picker.dataset.options) {
+    picker.replaceChildren(...options.map(([id, name]) => new Option(name, id)));
+    if (options.some(([id]) => id === selected)) picker.value = selected;
+    historyApp = active;
+    picker.dataset.options = JSON.stringify(options);
+  }
+  picker.disabled = !options.length;
+  $("history-refresh").disabled = !options.length;
+}
+
+async function loadHistory(force = false) {
+  if ($("updates-panel").hidden || !$("history-section").open || historyApp !== active || !active) return;
+
+  const entity = $("history-entity").value;
+  const hours = $("history-range").value;
+  const key = JSON.stringify([active, entity, hours]);
+  if (!force && key === historyKey) return;
+  historyKey = key;
+  historyRequest?.abort();
+  const controller = new AbortController();
+  historyRequest = controller;
+  historyData = undefined;
+  $("history-plot").hidden = true;
+  $("history-message").textContent = entity ? "Loading history…" : "No entities are exposed.";
+  if (!entity) return;
+
+  try {
+    const query = new URLSearchParams({entity, hours});
+    const data = await request("apps/" + encodeURIComponent(active) + "/history?" + query, {
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    if (controller.signal.aborted || controller !== historyRequest || historyApp !== active) return;
+    const unit = detail.updates.find(update => update.id === entity)?.unit;
+    historyData = {...data, unit};
+    drawHistory();
+  } catch (error) {
+    if (controller.signal.aborted || controller !== historyRequest || historyApp !== active) return;
+    $("history-message").textContent = error.message;
+  }
+}
+
+function drawHistory() {
+  if (!historyData || $("updates-panel").hidden || !$("history-section").open) return;
+  const {start, end, points, unit} = historyData;
+  const known = points.filter(([, state]) => !["unknown", "unavailable", ""].includes(state));
+  $("history-message").textContent = known.length ? "" : "No recorded readings or states in this range.";
+  const plot = $("history-plot");
+  plot.hidden = !known.length;
+  if (!known.length) return;
+
+  const numeric = known.every(([, state]) => Number.isFinite(Number(state)));
+  const states = numeric ? [] : [...new Set(known.map(([, state]) => state))].sort();
+  let min = numeric ? Infinity : 0;
+  let max = numeric ? -Infinity : states.length - 1;
+  if (numeric) {
+    for (const [, state] of known) {
+      min = Math.min(min, Number(state));
+      max = Math.max(max, Number(state));
+    }
+  }
+  const span = max - min;
+  const labels = numeric
+    ? Array.from({length: span ? 5 : 1}, (_, index) => min + span * index / 4)
+    : states.map((_, index) => index);
+
+  const {width, height} = plot.getBoundingClientRect();
+  if (!width) return;
+  const scale = window.devicePixelRatio || 1;
+  plot.width = width * scale;
+  plot.height = height * scale;
+  const ctx = plot.getContext("2d");
+  ctx.scale(scale, scale);
+  ctx.font = "12px system-ui";
+  const format = value => numeric
+    ? value.toLocaleString(undefined, {maximumSignificantDigits: 6}) + (unit ? " " + unit : "")
+    : states[value];
+  const left = Math.min(width / 3, Math.max(...labels.map(value => ctx.measureText(format(value)).width)) + 12);
+  const right = width - 8;
+  const top = 12;
+  const bottom = height - 28;
+  const x = timestamp => left + (right - left) * (Math.min(end, Math.max(start, timestamp)) - start) / (end - start);
+  const y = value => span ? bottom - (bottom - top) * (value - min) / span : (top + bottom) / 2;
+  const colors = getComputedStyle(plot);
+  ctx.fillStyle = colors.getPropertyValue("--muted");
+  ctx.strokeStyle = colors.getPropertyValue("--border");
+  ctx.textBaseline = "middle";
+  for (const value of labels) {
+    ctx.fillText(format(value), 0, y(value), left - 6);
+    ctx.beginPath();
+    ctx.moveTo(left, y(value));
+    ctx.lineTo(right, y(value));
+    ctx.stroke();
+  }
+
+  const date = new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  ctx.fillText(date.format(start * 1000), left, height - 10, (right - left) / 2 - 4);
+  ctx.textAlign = "right";
+  ctx.fillText(date.format(end * 1000), right, height - 10, (right - left) / 2 - 4);
+
+  ctx.strokeStyle = colors.getPropertyValue("--accent");
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  let previousY;
+  for (const [timestamp, state] of points) {
+    const position = x(timestamp);
+    if (previousY !== undefined) ctx.lineTo(position, previousY);
+    if (["unknown", "unavailable", ""].includes(state)) {
+      previousY = undefined;
+      continue;
+    }
+    const currentY = y(numeric ? Number(state) : states.indexOf(state));
+    if (previousY === undefined) ctx.moveTo(position, currentY);
+    else ctx.lineTo(position, currentY);
+    previousY = currentY;
+  }
+  if (previousY !== undefined) ctx.lineTo(right, previousY);
+  ctx.stroke();
+  const latest = known.at(-1)[1];
+  plot.setAttribute("aria-label", `Entity state over time. Last recorded value: ${latest}${unit ? " " + unit : ""}.`);
+}
+
+$("history-section").addEventListener("toggle", () => {
+  loadHistory();
+  drawHistory();
+});
+$("updates-tab").addEventListener("click", drawHistory);
+$("history-entity").addEventListener("change", () => loadHistory());
+$("history-range").addEventListener("change", () => loadHistory());
+$("history-refresh").addEventListener("click", () => loadHistory(true));
+new ResizeObserver(drawHistory).observe($("history-plot"));
