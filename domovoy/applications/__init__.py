@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, TypeVar
 if TYPE_CHECKING:
     from domovoy.plugins.callbacks import CallbacksPlugin
     from domovoy.plugins.hass import HassPlugin
+    from domovoy.plugins.hass.dashboards import LovelaceDashboard
     from domovoy.plugins.logger import LoggerPlugin
     from domovoy.plugins.meta import MetaPlugin
     from domovoy.plugins.servents import ServentsPlugin
@@ -56,6 +57,10 @@ class AppBaseWithoutConfig:
         The initialize function is called when an app is first started. It can be used to
         setup listeners and other parameters needed during operations.
         """
+
+    def get_lovelace_dashboards(self) -> tuple[LovelaceDashboard, ...]:
+        """Return dashboards to seed after initialization, when app entities are available."""
+        return ()
 
     async def finalize(self) -> None:
         """Clean up resources when the app is being terminated.

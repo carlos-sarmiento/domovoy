@@ -8,6 +8,7 @@ This section provides in-depth guides for using Domovoy's features.
 | --------------------------------------- | -------------------------------------------- |
 | [Callbacks](callbacks.md)               | Scheduling tasks and listening to events     |
 | [Home Assistant Integration](hass.md)   | Interacting with entities and services.      |
+| [App dashboards](dashboards.md)         | Providing initial Home Assistant dashboards. |
 | [ServEnts](servents.md)                 | Creating Home Assistant entities from Python |
 | [State Management](state-management.md) | Working with entity states                   |
 

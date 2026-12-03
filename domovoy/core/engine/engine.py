@@ -281,6 +281,15 @@ class AppEngine:
             raise
         wrapper.status = AppStatus.RUNNING
         self.__callback_register.register_all_callbacks(wrapper)
+        try:
+            for dashboard in wrapper.app.get_lovelace_dashboards():
+                await wrapper.app.hass.dashboards.ensure(dashboard)
+        except Exception as error:
+            _logcore.exception(
+                "Could not provision Home Assistant dashboards for {app_name}",
+                error,
+                app_name=wrapper.get_app_name_for_logs(),
+            )
         _logcore.trace(
             "Initialization complete for {app_name}",
             app_name=wrapper.get_app_name_for_logs(),
