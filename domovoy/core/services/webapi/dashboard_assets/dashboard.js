@@ -202,6 +202,10 @@ function settingsSection(group, open) {
   return section;
 }
 
+function formatEntityState(entity) {
+  return [entity?.state ?? "Unavailable", entity?.unit].filter(Boolean).join(" ");
+}
+
 function renderEntities() {
   const bindings = detail.fields.filter(field => field.kind === "entity" || field.kind === "entities");
   const open = expandedGroups($("bindings"));
@@ -219,12 +223,17 @@ function renderEntities() {
     return section;
   }));
   $("no-bindings").hidden = !!bindings.length;
-  const names = new Map(detail.updates.map(entity => [entity.id, entity.name]));
+  const states = new Map(detail.updates.map(entity => [entity.id, entity]));
   for (const prefix of ["", "config-"]) {
     $(prefix + "artifacts").replaceChildren(...detail.artifacts.map(id => {
-      const name = names.get(id) ?? id;
-      const row = element("li", name);
-      if (name !== id) row.append(element("small", id));
+      const state = states.get(id);
+      const name = state?.name ?? id;
+      const row = element("li");
+      const label = element("span", name);
+      if (name !== id) label.append(element("small", id));
+      const value = element("strong", formatEntityState(state));
+      value.className = "artifact-value";
+      row.append(label, value);
       return row;
     }));
     $(prefix + "no-artifacts").hidden = !!detail.artifacts.length;
@@ -301,7 +310,7 @@ function renderDetail(rebuild) {
     const row = element("tr");
     const name = element("td", entity.name);
     if (entity.name !== entity.id) name.append(element("small", entity.id));
-    row.append(name, element("td", [entity.state, entity.unit].filter(Boolean).join(" ")),
+    row.append(name, element("td", formatEntityState(entity)),
                element("td", entity.updated ? new Date(entity.updated).toLocaleString() : "—"));
     return row;
   }));

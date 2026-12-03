@@ -53,8 +53,6 @@ pre { margin: .5rem 0 0; max-height: 24rem; overflow-y: auto; white-space: pre-w
 #bindings { margin: 0 0 1rem; }
 .binding-group dl > div { display: grid; grid-template-columns: minmax(8rem, .8fr) 1.2fr; gap: .55rem; padding: .45rem 0; border-bottom: 1px solid var(--border); }
 .binding-group dd { margin: 0; overflow-wrap: anywhere; }
-#artifacts { padding-inline-start: 1.2rem; }
-#artifacts li { margin-bottom: .45rem; }
 @media (max-width: 620px) { .binding-group dl > div { grid-template-columns: 1fr; gap: .15rem; } }
 
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -68,7 +66,9 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .app-section > summary { cursor: pointer; font-weight: 650; }
 .app-section > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .app-section[open] > summary { margin-bottom: .45rem; }
-.artifact-list { padding-inline-start: 1.2rem; margin: .35rem 0 0; }
+.artifact-list { padding: 0; margin: .35rem 0 0; list-style: none; }
+.artifact-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; }
+.artifact-value { color: var(--accent); overflow-wrap: anywhere; }
 .artifact-list li + li { margin-top: .45rem; }
 #raw-section { margin-top: 1rem; }
 #raw-form label { display: block; }
