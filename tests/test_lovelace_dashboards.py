@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
+from typing import cast
 from unittest import IsolatedAsyncioTestCase
 
-from domovoy.plugins.hass.dashboards import LovelaceDashboard, LovelaceDashboards
+from domovoy.plugins.hass.dashboards import LovelaceCardUpdate, LovelaceDashboard, LovelaceDashboards
 from domovoy.plugins.hass.exceptions import HassApiCommandError
 from domovoy.plugins.hass.types import HassData
 
@@ -42,10 +44,11 @@ class LovelaceTests(IsolatedAsyncioTestCase):
                     full_response={"error": {"code": code}},
                     original_command={"type": command, **args},
                 )
-            return config
+            return deepcopy(config)
         if command == "lovelace/config/save":
-            assert args["config"] == self.spec.config
-            self.dashboards[self.path] = self.spec.config
+            config = args["config"]
+            assert isinstance(config, dict)
+            self.dashboards[self.path] = cast("HassData", config)
             return {}
         msg = f"Unexpected command: {command}"
         raise AssertionError(msg)
@@ -81,3 +84,33 @@ class LovelaceTests(IsolatedAsyncioTestCase):
             await self.publisher.ensure(self.spec)
 
         assert "lovelace/config/save" not in self.commands
+
+    async def test_managed_card_update_preserves_user_layout_and_other_properties(self) -> None:
+        document = {
+            "views": [
+                {
+                    "sections": [
+                        {
+                            "cards": [
+                                {"type": "markdown", "title": "App report", "content": "old", "layout": "wide"},
+                                {"type": "markdown", "title": "User card", "content": "keep"},
+                            ],
+                        },
+                    ],
+                },
+            ],
+        }
+        self.dashboards[self.path] = document  # type: ignore[assignment]
+        update = LovelaceCardUpdate(
+            dashboard_path=self.path,
+            card_type="markdown",
+            title="App report",
+            properties={"content": "new"},
+        )
+        await self.publisher.update_card(update)
+        await self.publisher.update_card(update)
+
+        current = self.dashboards[self.path]
+        assert current is not None
+        assert "new" in str(current) and "wide" in str(current) and "keep" in str(current)
+        assert self.commands.count("lovelace/config/save") == 1

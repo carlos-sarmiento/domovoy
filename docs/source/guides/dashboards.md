@@ -55,3 +55,8 @@ permission to create and save dashboards.
 You can edit the dashboard in Home Assistant after it is created. Domovoy
 reuses its URL path and preserves the saved layout when the app reloads.
 Dashboard setup errors are logged while the app continues to run.
+
+For a card that changes with app-generated data, pass a `LovelaceCardUpdate`
+to `await self.hass.dashboards.update_card(update)`. Domovoy matches the
+card by type and title and updates only the properties declared by the app.
+A card the user has removed or renamed is left alone.
