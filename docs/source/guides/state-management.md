@@ -124,6 +124,7 @@ async def initialize(self) -> None:
         self.on_change,
     )
 
+
 async def on_change(self, old: HassValue, new: HassValue) -> None:
     self.log.info("Changed from {old} to {new}", old=old, new=new)
 ```
@@ -183,10 +184,10 @@ self.hass.warn_if_entity_doesnt_exists([entity_a, entity_b])
 For entities with known types, use typed access:
 
 ```python
-sensor = entities.sensor.temperature # This will be a SensorEntity[float | int]
+sensor = entities.sensor.temperature  # This will be a SensorEntity[float | int]
 
 # Get typed state value
-value = self.hass.get_typed_state(sensor) # This will be typed [float | int | None]
+value = self.hass.get_typed_state(sensor)  # This will be typed [float | int | None]
 ```
 
 ## State Patterns
@@ -223,6 +224,7 @@ async def initialize(self) -> None:
         immediate=True,
     )
 
+
 async def on_change(self, entity_id: EntityID, new: HassValue) -> None:
     previous = self.previous_states.get(str(entity_id))
 
@@ -253,10 +255,7 @@ async def check_all_doors(self) -> None:
     if all(state == "off" for state in states):
         self.log.info("All doors are closed")
     else:
-        open_doors = [
-            door for door, state in zip(door_entities, states)
-            if state == "on"
-        ]
+        open_doors = [door for door, state in zip(door_entities, states) if state == "on"]
         self.log.warning("Open doors: {doors}", doors=open_doors)
 ```
 
@@ -287,10 +286,10 @@ if state in ("unavailable", "unknown", None):
 ```python
 from domovoy.plugins.hass.types import HassValue, EntityID
 
+
 async def process_state(
     self,
     entity_id: EntityID,
     state: HassValue,
-) -> None:
-    ...
+) -> None: ...
 ```

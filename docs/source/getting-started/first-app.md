@@ -19,11 +19,13 @@ from dataclasses import dataclass
 from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.registration import register_app
 
+
 @dataclass
 class MyAppConfig(AppConfigBase):
     # Define your configuration parameters here
     entity_id: str
     interval_minutes: int = 5
+
 
 class MyApp(AppBase[MyAppConfig]):
     async def initialize(self) -> None:
@@ -33,6 +35,7 @@ class MyApp(AppBase[MyAppConfig]):
     async def finalize(self) -> None:
         # Cleanup code runs when the app stops (optional)
         self.log.info("App shutting down")
+
 
 # Register the app
 register_app(
@@ -53,9 +56,11 @@ For simple apps that don't need configuration:
 from domovoy.applications import AppBase, EmptyAppConfig
 from domovoy.applications.registration import register_app
 
+
 class SimpleApp(AppBase[EmptyAppConfig]):
     async def initialize(self) -> None:
         self.log.info("Simple app started")
+
 
 register_app(
     app_class=SimpleApp,
@@ -102,9 +107,11 @@ from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.registration import register_app
 from domovoy.plugins.hass.types import EntityID
 
+
 @dataclass
 class SunsetLightConfig(AppConfigBase):
     light_entity: EntityID
+
 
 class SunsetLight(AppBase[SunsetLightConfig]):
     async def initialize(self) -> None:
@@ -121,6 +128,7 @@ class SunsetLight(AppBase[SunsetLightConfig]):
             entity_id=self.config.light_entity,
             brightness=200,
         )
+
 
 register_app(
     app_class=SunsetLight,
@@ -181,7 +189,7 @@ Clean up resources that shouldn't persist across reloads:
 ```python
 async def finalize(self) -> None:
     # Close connections, cancel external tasks, etc.
-    if hasattr(self, 'session'):
+    if hasattr(self, "session"):
         await self.session.close()
 ```
 

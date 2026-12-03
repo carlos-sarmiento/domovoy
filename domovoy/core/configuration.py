@@ -130,7 +130,7 @@ class MainConfig:
 
 
 def load_main_config_from_yaml(config: str, source: str) -> None:
-    from domovoy.core.logging import get_logger
+    from domovoy.core.logging import get_logger  # noqa: PLC0415 - avoids circular import
 
     get_logger(__name__).info(
         "Loading Configuration for Domovoy from: {source}",
@@ -155,7 +155,7 @@ _main_config = None
 
 def set_main_config(config: MainConfig) -> None:
     global _main_config
-    from domovoy.core.logging import get_logger
+    from domovoy.core.logging import get_logger  # noqa: PLC0415 - avoids circular import
 
     if _main_config is not None:
         e = DomovoyError(

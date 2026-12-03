@@ -76,6 +76,7 @@ Once configured, import the generated types in your apps:
 ```python
 from domovoy_typing.entities import entities
 
+
 class MyApp(AppBase[MyAppConfig]):
     async def initialize(self) -> None:
         # Full autocomplete for entity names
@@ -117,7 +118,7 @@ Generates stubs for Home Assistant services.
 ```python
 @dataclass
 class HassSyntheticServiceStubUpdaterConfig(AppConfigBase):
-    stub_path: str                    # Path to write the .pyi file
+    stub_path: str  # Path to write the .pyi file
     dump_hass_services_json: bool = False  # Also dump raw JSON (for debugging)
 ```
 
@@ -133,7 +134,7 @@ Generates stubs for Home Assistant entities.
 ```python
 @dataclass
 class HassSyntheticEntitiesStubUpdaterConfig(AppConfigBase):
-    stub_path: str                           # Path to write the .pyi file
+    stub_path: str  # Path to write the .pyi file
     update_frequency: Interval = Interval(seconds=5)  # How often to check for new entities
 ```
 

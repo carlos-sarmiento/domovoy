@@ -74,7 +74,7 @@ class EventListener(DomovoyService):
 
         task = asyncio.ensure_future(asyncio.gather(*async_calls))
         self.__running_callbacks.add(task)
-        task.add_done_callback(lambda t: self.__running_callbacks.remove(t))
+        task.add_done_callback(self.__running_callbacks.remove)
 
     def add_listener(
         self,

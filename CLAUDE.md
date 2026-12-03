@@ -97,6 +97,7 @@ Apps inherit from `AppBase[TConfig]` where TConfig is a config class inheriting 
 class MyAppConfig(AppConfigBase):
     some_param: str
 
+
 class MyApp(AppBase[MyAppConfig]):
     async def initialize(self):
         # Setup listeners, create entities, etc.
@@ -175,10 +176,7 @@ light = self.hass.entities.light.living_room
 state = self.hass.get_state(light)  # Returns typed state
 
 # Service calls are also typed
-await self.hass.services.light.turn_on(
-    entity_id=light,
-    brightness=255
-)
+await self.hass.services.light.turn_on(entity_id=light, brightness=255)
 ```
 
 The type system is generated from the actual Home Assistant instance via synthetic stub files.
@@ -192,12 +190,15 @@ Callbacks have flexible signatures - only include parameters you need:
 async def on_state(entity_id, new):
     pass
 
+
 async def on_state_full(entity_id, attribute, old, new):
     pass
+
 
 # Event callback
 async def on_event(event_name, data):
     pass
+
 
 async def on_event_minimal():
     pass

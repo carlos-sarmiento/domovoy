@@ -21,9 +21,11 @@ This section contains real-world examples extracted from production Domovoy apps
 from domovoy.applications import AppBase, EmptyAppConfig
 from domovoy.applications.registration import register_app
 
+
 class MinimalApp(AppBase[EmptyAppConfig]):
     async def initialize(self) -> None:
         self.log.info("App started!")
+
 
 register_app(
     app_class=MinimalApp,
@@ -39,10 +41,12 @@ from dataclasses import dataclass
 from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.registration import register_app
 
+
 @dataclass
 class MyConfig(AppConfigBase):
     entity_id: str
     threshold: float = 75.0
+
 
 class MyApp(AppBase[MyConfig]):
     async def initialize(self) -> None:
@@ -51,6 +55,7 @@ class MyApp(AppBase[MyConfig]):
             entity=self.config.entity_id,
             thresh=self.config.threshold,
         )
+
 
 register_app(
     app_class=MyApp,

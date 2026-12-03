@@ -13,13 +13,13 @@ T = TypeVar("T", bound=AppPlugin)
 
 
 class MetaPlugin(AppPlugin):
-    _wrapper: "AppWrapper"
+    _wrapper: AppWrapper
     __app_restart_callback: Callable[[], Awaitable[None]]
 
     def __init__(
         self,
         name: str,
-        wrapper: "AppWrapper",
+        wrapper: AppWrapper,
         app_restart_callback: Callable[[], Awaitable[None]],
     ) -> None:
         super().__init__(name, wrapper)
@@ -37,7 +37,7 @@ class MetaPlugin(AppPlugin):
     def get_class_name(self) -> str:
         return self._wrapper.class_name
 
-    def get_status(self) -> "AppStatus":
+    def get_status(self) -> AppStatus:
         return self._wrapper.status
 
     def get_config_tz(self) -> datetime.tzinfo:
@@ -49,8 +49,8 @@ class MetaPlugin(AppPlugin):
     def get_plugin(self, plugin_type: type[T], name: str | None = None) -> T | None:
         self._wrapper.get_plugin(plugin_type, name)
 
-    def get_app_engine_stats(self) -> "AppEngineStats":
-        from domovoy.core.engine.active_engine import get_active_engine
+    def get_app_engine_stats(self) -> AppEngineStats:
+        from domovoy.core.engine.active_engine import get_active_engine  # noqa: PLC0415 - avoids circular import
 
         engine = get_active_engine()
         return engine.get_stats()

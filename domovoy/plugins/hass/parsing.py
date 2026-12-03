@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import datetime
 import re
-from typing import TypeVar
 
 import orjson as json
 from websockets.typing import Data
@@ -17,12 +16,10 @@ from .types import EntityID, HassData
 pattern = re.compile("^\\d{4}-\\d{2}-\\d{2}")
 
 
-T = TypeVar("T")
-
 _logcore = get_logger("hass_parsing")
 
 
-def __decode_response(msg: T) -> T:
+def __decode_response[T](msg: T) -> T:
     if isinstance(msg, dict):
         for key, value in msg.items():
             msg[key] = __decode_response(value)
@@ -34,7 +31,7 @@ def __decode_response(msg: T) -> T:
     if isinstance(msg, str) and pattern.match(msg):
         try:
             return datetime.datetime.fromisoformat(msg)  # type: ignore
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return msg
 
     return msg

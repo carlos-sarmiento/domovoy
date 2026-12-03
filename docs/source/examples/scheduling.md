@@ -11,10 +11,12 @@ import datetime
 from dataclasses import dataclass
 from domovoy.applications import AppBase, AppConfigBase
 
+
 @dataclass
 class DailyRoutineConfig(AppConfigBase):
     morning_time: str  # "07:00:00"
     evening_time: str  # "22:00:00"
+
 
 class DailyRoutine(AppBase[DailyRoutineConfig]):
     async def initialize(self) -> None:
@@ -55,16 +57,19 @@ from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.types import Interval
 from domovoy.plugins.hass.types import EntityID
 
+
 @dataclass
 class SunTriggerConfig:
     sun_event: Literal["dawn", "sunrise", "noon", "sunset", "dusk"]
     delta: Interval | None = None  # Offset from sun event
+
 
 @dataclass
 class SunScheduleConfig(AppConfigBase):
     entity_id: EntityID | list[EntityID]
     turn_on: SunTriggerConfig | None = None
     turn_off: SunTriggerConfig | None = None
+
 
 class SunSchedule(AppBase[SunScheduleConfig]):
     async def initialize(self) -> None:
@@ -83,14 +88,11 @@ class SunSchedule(AppBase[SunScheduleConfig]):
             )
 
     async def turn_on(self) -> None:
-        await self.hass.services.homeassistant.turn_on(
-            entity_id=self.config.entity_id
-        )
+        await self.hass.services.homeassistant.turn_on(entity_id=self.config.entity_id)
 
     async def turn_off(self) -> None:
-        await self.hass.services.homeassistant.turn_off(
-            entity_id=self.config.entity_id
-        )
+        await self.hass.services.homeassistant.turn_off(entity_id=self.config.entity_id)
+
 
 # Usage - turn on at sunset, off at 11 PM
 register_app(
@@ -127,6 +129,7 @@ Run tasks at regular intervals:
 
 ```python
 from domovoy.applications.types import Interval
+
 
 class PeriodicChecker(AppBase[CheckerConfig]):
     async def initialize(self) -> None:
@@ -173,6 +176,7 @@ Run at an exact date and time:
 ```python
 import datetime
 
+
 class ScheduledEvent(AppBase[EventConfig]):
     async def initialize(self) -> None:
         # Schedule for Christmas morning
@@ -192,11 +196,13 @@ from dataclasses import dataclass, field
 from typing import Literal
 from domovoy.applications.types import Interval
 
+
 @dataclass
 class ZoneConfig:
     switch: EntityID
     run_time: Interval | None = None  # Override default time
     days: list[Literal[1, 2, 3, 4, 5, 6, 7]] | None = None  # Override days
+
 
 @dataclass
 class SprinklerConfig(AppConfigBase):
@@ -206,6 +212,7 @@ class SprinklerConfig(AppConfigBase):
     start_time: datetime.time | None = None
     sunrise_offset: Interval | None = None
     gap_between_zones: Interval = field(default_factory=lambda: Interval(seconds=30))
+
 
 class SprinklerController(AppBase[SprinklerConfig]):
     is_running: bool = False

@@ -88,7 +88,7 @@ class AppWrapper:
     logging_config_name: str
     app_name_for_logs: str
     logger: LoggerAdapterWithTrace[Any] = field(init=False)
-    app: AppBase[Any] = field(default_factory=lambda: EmptyAppBase())
+    app: AppBase[Any] = field(default_factory=EmptyAppBase)
     scheduler_callbacks: dict[str, SchedulerCallbackRegistration] = field(
         default_factory=dict,
     )
@@ -136,7 +136,7 @@ class AppWrapper:
         if total_plugins >= 2:
             msg = (
                 f"There are multiple plugins registered for type {plugin_type.__name__}."
-                " You need to include the name of the plugin instance you require",
+                " You need to include the name of the plugin instance you require"
             )
             raise DomovoyError(msg)
 
@@ -262,7 +262,7 @@ class AppWrapper:
 
     def instrument_app_callback(
         self,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
     ) -> Callable[Concatenate[str | int, P], Awaitable[None]]:
         async def instrumented_call(
             callback_id: str | int,

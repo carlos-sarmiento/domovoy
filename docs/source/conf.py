@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 # -- Project information -----------------------------------------------------
 project = "Domovoy"
-copyright = "2026, cargsl"
+copyright = "2026, cargsl"  # noqa: A001
 author = "cargsl"
 version = "0.8.3"
 release = version

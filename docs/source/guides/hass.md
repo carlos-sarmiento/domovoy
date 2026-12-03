@@ -30,7 +30,7 @@ typed_value = self.hass.get_typed_state(sensor)
 entity_state = self.hass.get_full_state(entity_id)
 
 # Access properties
-state = entity_state.state           # "on"
+state = entity_state.state  # "on"
 brightness = entity_state.attributes.get("brightness")  # 255
 last_changed = entity_state.last_changed  # datetime
 last_updated = entity_state.last_updated  # datetime
@@ -107,6 +107,7 @@ async def initialize(self) -> None:
 
     self.callbacks.listen_trigger(trigger_config, self.on_motion)
 
+
 async def on_motion(self) -> None:
     self.log.info("Motion detected for 30 seconds")
 ```
@@ -174,6 +175,7 @@ Entity IDs are typed objects for type safety:
 ```python
 from domovoy.plugins.hass.types import EntityID
 from domovoy.plugins.hass.domains import LightEntity, SwitchEntity
+
 
 # In config
 @dataclass
@@ -260,6 +262,7 @@ async def initialize(self) -> None:
 
 ```python
 from domovoy.plugins.hass.domains import LightEntity, SwitchEntity
+
 
 @dataclass
 class MyAppConfig(AppConfigBase):

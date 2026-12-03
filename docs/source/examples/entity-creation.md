@@ -9,6 +9,7 @@ Create a sensor to display values:
 ```python
 from domovoy.applications import AppBase, EmptyAppConfig
 
+
 class TemperatureTracker(AppBase[EmptyAppConfig]):
     async def initialize(self) -> None:
         self.temp_sensor = await self.servents.create_sensor(
@@ -184,6 +185,7 @@ Create multiple entities in parallel:
 ```python
 import asyncio
 
+
 class MultiEntityApp(AppBase[MultiConfig]):
     async def initialize(self) -> None:
         # Create all entities concurrently
@@ -223,9 +225,7 @@ class DynamicRoomController(AppBase[RoomConfig]):
 
     async def initialize(self) -> None:
         # Get rooms from HA sensor
-        rooms_data = self.hass.get_full_state(
-            self.config.rooms_sensor
-        ).attributes
+        rooms_data = self.hass.get_full_state(self.config.rooms_sensor).attributes
 
         # Create switch for each room
         switch_tasks = [

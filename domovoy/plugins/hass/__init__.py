@@ -159,7 +159,7 @@ class HassPlugin(AppPlugin):
     async def listen_trigger(
         self,
         trigger: HassData,
-        callback: Callable[Concatenate[HassData, P], None | Awaitable[None]],
+        callback: Callable[Concatenate[HassData, P], Awaitable[None] | None],
         oneshot: bool = False,  # noqa: FBT001, FBT002
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
@@ -277,7 +277,7 @@ class HassPlugin(AppPlugin):
         if "service_data_entity_id" in kwargs:
             val = get_type_instance_for_entity_id(str(kwargs["service_data_entity_id"]))
             kwargs.pop("service_data_entity_id")
-            self.warn_if_entity_doesnt_exists(val if val else None)
+            self.warn_if_entity_doesnt_exists(val or None)
             kwargs["entity_id"] = val
 
         self.warn_if_entity_doesnt_exists(entity_id)

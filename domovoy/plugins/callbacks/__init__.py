@@ -85,7 +85,7 @@ class CallbacksPlugin(AppPlugin):
     def listen_event_extended(
         self,
         events: str | list[str],
-        callback: Callable[Concatenate[str, dict[str, Any], P], None | Awaitable[None]],
+        callback: Callable[Concatenate[str, dict[str, Any], P], Awaitable[None] | None],
         oneshot: bool = False,  # noqa: FBT001, FBT002
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
@@ -170,7 +170,7 @@ class CallbacksPlugin(AppPlugin):
         entity_id: EntityID | list[EntityID],
         callback: Callable[
             Concatenate[EntityID, str, HassValue, HassValue, P],
-            None | Awaitable[None],
+            Awaitable[None] | None,
         ],
         immediate: bool = False,  # noqa: FBT001, FBT002
         oneshot: bool = False,  # noqa: FBT001, FBT002
@@ -193,7 +193,7 @@ class CallbacksPlugin(AppPlugin):
         attribute: str,
         callback: Callable[
             Concatenate[EntityID, str, HassValue, HassValue, P],
-            None | Awaitable[None],
+            Awaitable[None] | None,
         ],
         immediate: bool = False,  # noqa: FBT001, FBT002
         oneshot: bool = False,  # noqa: FBT001, FBT002
@@ -325,7 +325,7 @@ class CallbacksPlugin(AppPlugin):
     def run_once(
         self,
         time: datetime.time,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
     ) -> str:
@@ -346,7 +346,7 @@ class CallbacksPlugin(AppPlugin):
     def run_in(
         self,
         interval: Interval,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
     ) -> str:
@@ -389,7 +389,7 @@ class CallbacksPlugin(AppPlugin):
 
     def run_daily_on_sun_event(
         self,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
         sun_event: SunEvents,
         delta: Interval | None = None,
         *callback_args: P.args,
@@ -470,7 +470,7 @@ class CallbacksPlugin(AppPlugin):
 
     def run_at(
         self,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
         datetime: datetime.datetime,
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
@@ -502,7 +502,7 @@ class CallbacksPlugin(AppPlugin):
 
     def run_daily(
         self,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
         time: datetime.time | str = "now",
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
@@ -541,7 +541,7 @@ class CallbacksPlugin(AppPlugin):
 
     def run_hourly(
         self,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
         start: datetime.datetime | str = "now",
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
@@ -556,7 +556,7 @@ class CallbacksPlugin(AppPlugin):
 
     def run_minutely(
         self,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
         start: datetime.datetime | str = "now",
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
@@ -571,7 +571,7 @@ class CallbacksPlugin(AppPlugin):
 
     def run_secondly(
         self,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
         start: datetime.datetime | str = "now",
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
@@ -587,7 +587,7 @@ class CallbacksPlugin(AppPlugin):
     def run_every(
         self,
         interval: Interval,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
         start: datetime.datetime | str = "now",
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,

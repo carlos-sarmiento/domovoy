@@ -12,10 +12,12 @@ from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.registration import register_app
 from domovoy.plugins.hass.types import EntityID, HassValue
 
+
 @dataclass
 class MotionLightConfig(AppConfigBase):
     motion_sensor: EntityID
     light: EntityID
+
 
 class MotionLight(AppBase[MotionLightConfig]):
     async def initialize(self) -> None:
@@ -27,14 +29,11 @@ class MotionLight(AppBase[MotionLightConfig]):
     async def on_motion(self, old: HassValue, new: HassValue) -> None:
         if new == "on":
             self.log.info("Motion detected, turning on light")
-            await self.hass.services.light.turn_on(
-                entity_id=self.config.light
-            )
+            await self.hass.services.light.turn_on(entity_id=self.config.light)
         elif old == "on" and new == "off":
             self.log.info("Motion cleared, turning off light")
-            await self.hass.services.light.turn_off(
-                entity_id=self.config.light
-            )
+            await self.hass.services.light.turn_off(entity_id=self.config.light)
+
 
 register_app(
     app_class=MotionLight,
@@ -56,11 +55,13 @@ from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.types import Interval
 from domovoy.plugins.hass.types import EntityID, HassValue
 
+
 @dataclass
 class AlertWhenStateConfig(AppConfigBase):
     entity_id: EntityID
     alert_state: str  # State to alert on (e.g., "unavailable")
     min_duration: Interval  # How long before alerting
+
 
 class AlertWhenState(AppBase[AlertWhenStateConfig]):
     async def initialize(self) -> None:
@@ -104,6 +105,7 @@ Monitor several entities with one callback:
 @dataclass
 class MultiSensorConfig(AppConfigBase):
     sensors: list[EntityID]
+
 
 class MultiSensorMonitor(AppBase[MultiSensorConfig]):
     async def initialize(self) -> None:
@@ -162,11 +164,13 @@ React based on complex conditions:
 from collections.abc import Callable
 from domovoy.plugins.hass.types import HassValue
 
+
 @dataclass
 class ConditionalAlertConfig(AppConfigBase):
     entity_id: EntityID
     condition: Callable[[HassValue], bool]  # Lambda function
     alert_message: str
+
 
 class ConditionalAlert(AppBase[ConditionalAlertConfig]):
     async def initialize(self) -> None:
@@ -183,6 +187,7 @@ class ConditionalAlert(AppBase[ConditionalAlertConfig]):
                 "conditional_alert",
                 {"message": self.config.alert_message},
             )
+
 
 # Usage - alert when temperature exceeds 80
 register_app(
@@ -225,9 +230,11 @@ class ZoneConfig:
     name: str
     entity_id: EntityID
 
+
 @dataclass
 class MultiZoneConfig(AppConfigBase):
     zones: list[ZoneConfig]
+
 
 class MultiZoneMonitor(AppBase[MultiZoneConfig]):
     async def initialize(self) -> None:

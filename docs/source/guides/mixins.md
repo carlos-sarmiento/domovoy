@@ -21,6 +21,7 @@ class MyApp(AlertsMixin, NotificationMixin, AppBase[MyAppConfig]):
 ```python
 from domovoy.applications import AppBaseWithoutConfig
 
+
 class MyMixin(AppBaseWithoutConfig):
     async def initialize(self) -> None:
         # Always call super() to chain initialization
@@ -83,10 +84,12 @@ class MyApp(AlertsMixin, AppBase[MyAppConfig]):
         await super().initialize()
 
         # Clean, namespaced API
-        await self.alerts.add_alert(AlertConfiguration(
-            id="my_alert",
-            title="Something happened",
-        ))
+        await self.alerts.add_alert(
+            AlertConfiguration(
+                id="my_alert",
+                title="Something happened",
+            )
+        )
 ```
 
 ### Mixin Composition
@@ -130,6 +133,7 @@ Create shared entities that persist across apps:
 ```python
 from servents.data_model.entity_configs import DeviceConfig
 
+
 class PartyModeMixin(AppBaseWithoutConfig):
     async def initialize(self) -> None:
         await super().initialize()
@@ -166,6 +170,7 @@ Persist data across app restarts:
 import json
 from pathlib import Path
 
+
 class StorageMixin(AppBaseWithoutConfig):
     class StorageMixinImpl:
         def __init__(self, app_name: str):
@@ -200,6 +205,7 @@ Create type-safe mixins that work with specific config types:
 from typing import TypeVar
 
 TConfig = TypeVar("TConfig", bound=BaseZWaveSwitchConfig)
+
 
 class AbstractZWaveSwitch(AppBase[TConfig]):
     """Abstract base for Z-Wave switch handlers."""
@@ -251,9 +257,11 @@ class AlertsMixin(AppBaseWithoutConfig):
     # Only alert-related functionality
     pass
 
+
 class NotificationMixin(AppBaseWithoutConfig):
     # Only notification-related functionality
     pass
+
 
 # Bad: Too many responsibilities
 class KitchenSinkMixin(AppBaseWithoutConfig):

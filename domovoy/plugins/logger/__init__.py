@@ -32,14 +32,14 @@ class LoggerCallbackRegistration:
 
 
 class LoggerPlugin(AppPlugin):
-    _wrapper: "AppWrapper"
+    _wrapper: AppWrapper
     __log_callbacks: dict[str, LoggerCallbackRegistration]
     __running_callbacks: set[asyncio.Task[None]]
 
     def __init__(
         self,
         name: str,
-        wrapper: "AppWrapper",
+        wrapper: AppWrapper,
     ) -> None:
         super().__init__(name, wrapper)
         self.__log_callbacks = {}
@@ -48,7 +48,7 @@ class LoggerPlugin(AppPlugin):
     def listen_log(
         self,
         minimim_log_level: LogLevels,
-        callback: Callable[P, None | Awaitable[None]],
+        callback: Callable[P, Awaitable[None] | None],
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
     ) -> str:
@@ -56,7 +56,7 @@ class LoggerPlugin(AppPlugin):
 
         @self._wrapper.handle_exception_and_logging(callback)
         async def log_callback(callback_id: str) -> None:
-            inside_log_callback.set(True)  # noqa: FBT003
+            inside_log_callback.set(True)
             try:
                 self._wrapper.logger.trace(
                     "Calling Timer Callback: {cls_name}.{func_name}",
@@ -71,7 +71,7 @@ class LoggerPlugin(AppPlugin):
                 )
 
             finally:
-                inside_log_callback.set(False)  # noqa: FBT003
+                inside_log_callback.set(False)
 
         callback_id = f"logs-{uuid.uuid4().hex}"
 
@@ -102,7 +102,7 @@ class LoggerPlugin(AppPlugin):
                 callback_registration.callback(callback_registration.id),  # type: ignore
             )
             self.__running_callbacks.add(task)
-            task.add_done_callback(lambda t: self.__running_callbacks.remove(t))
+            task.add_done_callback(self.__running_callbacks.remove)
 
     def trace(
         self,
@@ -214,7 +214,7 @@ class LoggerPlugin(AppPlugin):
         extra: Mapping[str, object] | None = None,
         **kwargs: object,
     ) -> None:
-        self._wrapper.logger.exception(
+        self._wrapper.logger.exception(  # noqa: LOG004 - forwards the app's own exception() call
             msg,
             *args,
             exc_info=exc_info,
