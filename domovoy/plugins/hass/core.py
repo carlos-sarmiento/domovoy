@@ -14,6 +14,7 @@ from domovoy.core.task_utils import run_and_forget_task
 from domovoy.plugins.hass.domains import get_type_instance_for_entity_id
 
 from .api import HassApiConnectionState, HassWebsocketApi
+from .dashboards import LovelaceDashboards
 from .exceptions import HassApiCommandError
 from .types import EntityID, HassData, PrimitiveHassValue
 
@@ -113,6 +114,7 @@ class HassCore(DomovoyService):
     ) -> None:
         super().__init__(resources)
         self.__entity_state_cache = {}
+        self.dashboards = LovelaceDashboards(self.send_raw_command)
         self.__event_publisher = event_publisher
         self.__resources = resources
 

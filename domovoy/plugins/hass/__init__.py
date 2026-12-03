@@ -46,6 +46,7 @@ class HassPlugin(AppPlugin):
     ) -> None:
         super().__init__(name, wrapper)
         self.__hass = hass_core
+        self.dashboards = hass_core.dashboards
         self.services = HassSyntheticDomainsServiceCalls(self)
 
     def prepare(self) -> None:
