@@ -10,6 +10,8 @@ and uses ordinary Lovelace card configuration.
 This app adds a **Room comfort** dashboard with a thermostat card and a
 24-hour temperature history card. Substitute your own Home Assistant entity IDs.
 
+![Room comfort with a thermostat and temperature history](images/lovelace-room-comfort.png)
+
 ```python
 from domovoy.applications import AppBase, EmptyAppConfig
 from domovoy.applications.registration import register_app
