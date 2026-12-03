@@ -99,6 +99,13 @@ class LoggingConfig(LoggingHandlerConfig):
         )
 
 
+@deserialize
+@dataclass(kw_only=True, frozen=True)
+class WebUiConfig:
+    settings_file: str = "storage/web-ui.json"
+    require_auth: bool = True
+
+
 @deserialize(kw_only=True, frozen=True)
 class MainConfig:
     app_suffix: str
@@ -108,6 +115,7 @@ class MainConfig:
     app_path: str
     install_pip_dependencies: bool
     astral: AstralConfig | None = None
+    web_ui: WebUiConfig | None = None
 
     logs: dict[str, LoggingConfig] = field(default_factory=dict)
 

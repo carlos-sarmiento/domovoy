@@ -32,6 +32,7 @@ getting-started/configuration
 guides/index
 guides/callbacks
 guides/hass
+guides/web-ui
 guides/servents
 guides/state-management
 guides/type-stubs

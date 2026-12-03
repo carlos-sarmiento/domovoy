@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Domovoy</title>
+  <link rel="stylesheet" href="./assets/dashboard.css">
+  <script src="./assets/dashboard.js" type="module"></script>
+</head>
+<body>
+  <header><strong>Domovoy</strong><span id="connection" role="status">Connecting</span></header>
+  <div class="layout">
+    <aside><h2>Apps</h2><nav id="apps" aria-label="Apps"></nav></aside>
+    <main>
+      <h1 id="title">Apps</h1>
+      <p id="empty" hidden>No apps have declared a dashboard.</p>
+      <div id="panels" hidden>
+        <div class="tabs" role="tablist" aria-label="App details">
+          <button type="button" role="tab" id="configuration-tab" aria-controls="configuration-panel" aria-selected="true">Configuration</button>
+          <button type="button" role="tab" id="entities-tab" aria-controls="entities-panel" aria-selected="false" tabindex="-1">Entities</button>
+          <button type="button" role="tab" id="updates-tab" aria-controls="updates-panel" aria-selected="false" tabindex="-1">Updates</button>
+          <button type="button" role="tab" id="logs-tab" aria-controls="logs-panel" aria-selected="false" tabindex="-1">Logs</button>
+        </div>
+        <section id="configuration-panel" role="tabpanel" aria-labelledby="configuration-tab">
+          <details class="app-section" open>
+            <summary>App artifacts</summary>
+            <ul id="config-artifacts" class="artifact-list"></ul>
+            <p id="config-no-artifacts" hidden>No app artifacts are exposed.</p>
+          </details>
+          <form id="form">
+            <div id="fields"></div>
+            <button id="save" type="submit" disabled>Save settings</button>
+          </form>
+          <details class="app-section" id="raw-section">
+            <summary>Raw configuration (JSON)</summary>
+            <form id="raw-form">
+              <label for="raw-config">Editable settings</label>
+              <textarea id="raw-config" rows="14" spellcheck="false"></textarea>
+              <div class="raw-actions">
+                <button id="raw-save" type="submit" disabled>Save JSON</button>
+                <button id="raw-discard" type="button" disabled>Discard JSON edits</button>
+              </div>
+            </form>
+          </details>
+          <p id="message" role="status"></p>
+        </section>
+        <section id="entities-panel" role="tabpanel" aria-labelledby="entities-tab" hidden>
+          <details class="app-section" open>
+            <summary>Configured entities</summary>
+            <div id="bindings"></div>
+            <p id="no-bindings" hidden>No entities are configured.</p>
+          </details>
+          <details class="app-section" open>
+            <summary>App artifacts</summary>
+            <ul id="artifacts" class="artifact-list"></ul>
+            <p id="no-artifacts" hidden>No app artifacts are exposed.</p>
+          </details>
+        </section>
+        <section id="updates-panel" role="tabpanel" aria-labelledby="updates-tab" hidden>
+          <details id="history-section" class="app-section" open>
+            <summary>Entity history</summary>
+            <div class="history-controls">
+              <label>Entity <select id="history-entity"></select></label>
+              <label>Range <select id="history-range">
+                <option value="6">6 hours</option>
+                <option value="24" selected>24 hours</option>
+                <option value="168">7 days</option>
+              </select></label>
+              <button id="history-refresh" type="button">Refresh</button>
+            </div>
+            <p id="history-message" role="status"></p>
+            <div id="history-legend"></div>
+            <canvas id="history-plot" role="img" aria-label="Entity state over time" hidden></canvas>
+          </details>
+          <details class="app-section" open>
+            <summary>Entity updates</summary>
+            <div class="table"><table>
+              <thead><tr><th>Entity</th><th>State</th><th>Last updated</th></tr></thead>
+              <tbody id="states"></tbody>
+            </table></div>
+            <p id="no-updates" hidden>No entities are exposed.</p>
+          </details>
+        </section>
+        <section id="logs-panel" role="tabpanel" aria-labelledby="logs-tab" hidden>
+          <details class="app-section" open>
+            <summary>App logs</summary>
+            <p id="logs-disabled" hidden>This app has not enabled dashboard logs.</p>
+            <pre id="logs" tabindex="0"></pre>
+          </details>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

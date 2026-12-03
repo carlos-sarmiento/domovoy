@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, ClassVar, TypeVar
 
 if TYPE_CHECKING:
+    from domovoy.applications.dashboard import AppDashboard, DashboardArtifact, DashboardHistoryFunction
     from domovoy.plugins.callbacks import CallbacksPlugin
     from domovoy.plugins.hass import HassPlugin
     from domovoy.plugins.logger import LoggerPlugin
@@ -24,6 +25,7 @@ TConfig = TypeVar("TConfig", bound=AppConfigBase)  # , contravariant=True)
 
 
 class AppBaseWithoutConfig:
+    dashboard: ClassVar[AppDashboard | None] = None
     meta: MetaPlugin
     hass: HassPlugin
     callbacks: CallbacksPlugin
@@ -49,6 +51,14 @@ class AppBaseWithoutConfig:
         self.log = log
         self.utils = utils
         self.time = time
+
+    def get_dashboard_artifacts(self) -> tuple[DashboardArtifact, ...]:
+        """Return the read-only entities produced or monitored by this app."""
+        return ()
+
+    def get_dashboard_history(self, _entity_id: str, /) -> DashboardHistoryFunction | None:
+        """Return the history transform for an exposed entity, or use its state graph."""
+        return None
 
     async def initialize(self) -> None:
         """Initialize the App when it is started.
