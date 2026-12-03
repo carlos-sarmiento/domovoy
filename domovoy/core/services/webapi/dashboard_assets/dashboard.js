@@ -4,6 +4,23 @@ let active;
 let detail;
 let saving = false;
 let draftRevision;
+let rawBase = "";
+let rawDirty = false;
+
+function hasEdits() {
+  return drafts.size > 0 || rawDirty;
+}
+
+function updateEditControls() {
+  $("save").disabled = !drafts.size || saving || rawDirty;
+  $("raw-save").disabled = !rawDirty || saving || drafts.size > 0;
+  $("raw-discard").disabled = !rawDirty || saving;
+  $("raw-config").readOnly = !rawBase || saving || drafts.size > 0;
+  for (const fieldset of $("fields").querySelectorAll("fieldset")) {
+    fieldset.disabled = rawDirty || saving;
+  }
+}
+
 
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -35,7 +52,7 @@ function record(field, value) {
   if (!drafts.size) draftRevision = detail.revision;
   if (JSON.stringify(value) === JSON.stringify(field.value)) drafts.delete(field.name);
   else drafts.set(field.name, value);
-  $("save").disabled = !drafts.size || saving;
+  updateEditControls();
 }
 
 function listPicker(field, value) {
@@ -118,18 +135,23 @@ function setting(field) {
 
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 
-function selectTab(selected, focus = false) {
+function selectTab(selected, focus = false, collapse = false) {
   for (const tab of tabs) {
-    const active = tab === selected;
+    const active = tab === selected && !collapse;
     tab.setAttribute("aria-selected", String(active));
-    tab.tabIndex = active ? 0 : -1;
+    tab.tabIndex = tab === selected ? 0 : -1;
     $(tab.getAttribute("aria-controls")).hidden = !active;
   }
   if (focus) selected.focus();
 }
 
 for (const [index, tab] of tabs.entries()) {
-  tab.addEventListener("click", () => selectTab(tab));
+  tab.addEventListener("click", () => selectTab(tab, false, tab.getAttribute("aria-selected") === "true"));
+  tab.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || tab.getAttribute("aria-selected") !== "true") return;
+    event.preventDefault();
+    selectTab(tab, true, true);
+  });
   tab.addEventListener("keydown", event => {
     const next = {
       ArrowLeft: (index - 1 + tabs.length) % tabs.length,
@@ -148,24 +170,41 @@ function groupSettings(fields) {
   for (const field of fields) {
     const key = field.group?.key ?? "";
     if (!groups.has(key)) {
-      groups.set(key, { label: field.group?.label ?? "General", fields: [] });
+      groups.set(key, { key, label: field.group?.label ?? "General", fields: [] });
     }
     groups.get(key).fields.push(field);
   }
   return [...groups.values()];
 }
 
-function settingsSection(group) {
+function sectionFor(group, open) {
+  const section = element("details");
+  section.dataset.group = group.key;
+  section.className = "app-section";
+  section.open = open.get(group.key) ?? true;
+  section.append(element("summary", group.label));
+  return section;
+}
+
+function expandedGroups(container) {
+  return new Map([...container.querySelectorAll("details[data-group]")].map(section => [section.dataset.group, section.open]));
+}
+
+function settingsSection(group, open) {
+  const section = sectionFor(group, open);
   const fieldset = element("fieldset");
-  fieldset.append(element("legend", group.label), ...group.fields.map(setting));
-  return fieldset;
+  fieldset.setAttribute("aria-label", group.label);
+  fieldset.append(...group.fields.map(setting));
+  section.append(fieldset);
+  return section;
 }
 
 function renderEntities() {
   const bindings = detail.fields.filter(field => field.kind === "entity" || field.kind === "entities");
+  const open = expandedGroups($("bindings"));
   $("bindings").replaceChildren(...groupSettings(bindings).map(group => {
-    const section = element("section");
-    section.className = "binding-group";
+    const section = sectionFor(group, open);
+    section.classList.add("binding-group");
     const list = element("dl");
     for (const field of group.fields) {
       const row = element("div");
@@ -173,27 +212,83 @@ function renderEntities() {
       row.append(element("dt", field.label), element("dd", ids.join(", ") || "None selected"));
       list.append(row);
     }
-    section.append(element("h3", group.label), list);
+    section.append(list);
     return section;
   }));
   $("no-bindings").hidden = !!bindings.length;
   const names = new Map(detail.updates.map(entity => [entity.id, entity.name]));
-  $("artifacts").replaceChildren(...detail.artifacts.map(id => {
-    const name = names.get(id) ?? id;
-    const row = element("li", name);
-    if (name !== id) row.append(element("small", id));
-    return row;
-  }));
-  $("no-artifacts").hidden = !!detail.artifacts.length;
+  for (const prefix of ["", "config-"]) {
+    $(prefix + "artifacts").replaceChildren(...detail.artifacts.map(id => {
+      const name = names.get(id) ?? id;
+      const row = element("li", name);
+      if (name !== id) row.append(element("small", id));
+      return row;
+    }));
+    $(prefix + "no-artifacts").hidden = !!detail.artifacts.length;
+  }
+}
+
+function editableDocument() {
+  const doc = Object.create(null);
+  for (const field of detail.fields.filter(field => field.editable)) {
+    let parent = doc;
+    for (const [index, key] of field.path.entries()) {
+      if (index === field.path.length - 1) parent[key] = field.value;
+      else parent = parent[key] ??= typeof field.path[index + 1] === "number" ? [] : Object.create(null);
+    }
+  }
+  return doc;
+}
+
+function rawChanges(raw) {
+  const fields = new Map(detail.fields.filter(field => field.editable)
+    .map(field => [JSON.stringify(field.path), field]));
+  const changed = new Map();
+
+  function visit(value, expected, path) {
+    const field = fields.get(JSON.stringify(path));
+    if (field) {
+      if (JSON.stringify(value) !== JSON.stringify(field.value)) changed.set(field.name, value);
+      return;
+    }
+    if (expected === null && value === null) return;
+    if (!value || !expected || typeof value !== "object" || typeof expected !== "object" ||
+        Array.isArray(value) !== Array.isArray(expected)) {
+      throw new Error("Keep the existing configuration structure.");
+    }
+    const keys = Object.keys(value);
+    if (keys.some(key => !Object.hasOwn(expected, key)) ||
+        Object.keys(expected).some(key => !Object.hasOwn(value, key))) {
+      throw new Error("Edit existing settings without adding or removing keys.");
+    }
+    for (const key of keys) {
+      visit(value[key], expected[key], [...path, Array.isArray(expected) ? Number(key) : key]);
+    }
+  }
+
+  // JSON serialization represents skipped, unexposed array entries as null.
+  visit(raw, JSON.parse(JSON.stringify(editableDocument())), []);
+  return changed;
+}
+
+function resetRaw() {
+  rawDirty = false;
+  const config = editableDocument();
+  rawBase = Object.keys(config).length ? JSON.stringify(config, null, 2) : "";
+  $("raw-config").value = rawBase;
+  updateEditControls();
 }
 
 function renderDetail(rebuild) {
   $("title").textContent = detail.title;
   $("connection").textContent = detail.status;
   if (rebuild) {
+    const open = expandedGroups($("fields"));
     $("fields").replaceChildren(...(detail.fields.length
-      ? groupSettings(detail.fields).map(settingsSection) : [element("p", "No settings are exposed.")]));
-    $("save").disabled = !drafts.size || saving;
+      ? groupSettings(detail.fields).map(group => settingsSection(group, open))
+      : [element("p", "No settings are exposed.")]));
+    if (!rawDirty) resetRaw();
+    else updateEditControls();
   }
 
   renderEntities();
@@ -216,7 +311,7 @@ function renderDetail(rebuild) {
 async function refresh(rebuild = false) {
   const apps = await request("apps");
   if (!apps.some(app => app.name === active)) {
-    if (drafts.size) throw new Error("App is restarting");
+    if (hasEdits()) throw new Error("App is restarting");
     active = apps[0]?.name;
     rebuild = true;
   }
@@ -238,8 +333,9 @@ async function refresh(rebuild = false) {
       button.setAttribute("aria-current", String(app.name === active));
       button.addEventListener("click", () => {
         if (saving || app.name === active) return;
-        if (drafts.size && !window.confirm("Discard unsaved settings?")) return;
+        if (hasEdits() && !window.confirm("Discard unsaved settings?")) return;
         drafts.clear();
+        rawDirty = false;
         active = app.name;
         $("message").textContent = "";
         refresh(true).catch(showError);
@@ -250,11 +346,11 @@ async function refresh(rebuild = false) {
   const changed = detail?.revision !== result.revision ||
     JSON.stringify(detail?.choices.map(({id, name}) => ({id, name}))) !==
     JSON.stringify(result.choices.map(({id, name}) => ({id, name})));
-  if (drafts.size && draftRevision !== result.revision) {
+  if (hasEdits() && draftRevision !== result.revision) {
     $("message").textContent = "Settings changed elsewhere. Reopen this page to discard stale edits.";
   }
   detail = result;
-  renderDetail(rebuild || (!drafts.size && changed));
+  renderDetail(rebuild || (!hasEdits() && changed));
 }
 
 function showError(error) {
@@ -262,26 +358,58 @@ function showError(error) {
   $("message").textContent = error.message;
 }
 
-$("form").addEventListener("submit", async event => {
-  event.preventDefault();
-  if (!drafts.size || saving) return;
+async function submitChanges(changes) {
+  if (!changes.size || saving) return;
   saving = true;
-  $("save").disabled = true;
+  updateEditControls();
   $("message").textContent = "Applying settings…";
   try {
     await request("apps/" + encodeURIComponent(active), {
       method: "PUT",
       headers: {"Content-Type": "application/json", "X-Domovoy-CSRF": detail.csrf, "If-Match": draftRevision},
-      body: JSON.stringify(Object.fromEntries(drafts)),
+      body: JSON.stringify(Object.fromEntries(changes)),
     });
     drafts.clear();
+    rawDirty = false;
     await refresh(true);
     $("message").textContent = "Settings applied.";
   } catch (error) {
     $("message").textContent = error.message;
   } finally {
     saving = false;
-    $("save").disabled = !drafts.size;
+    updateEditControls();
+  }
+}
+
+$("form").addEventListener("submit", event => {
+  event.preventDefault();
+  if (!rawDirty) submitChanges(drafts);
+});
+
+$("raw-config").addEventListener("input", () => {
+  if (!rawDirty) draftRevision = detail.revision;
+  rawDirty = $("raw-config").value !== rawBase;
+  updateEditControls();
+});
+
+$("raw-discard").addEventListener("click", () => {
+  resetRaw();
+  $("message").textContent = "";
+});
+
+$("raw-form").addEventListener("submit", event => {
+  event.preventDefault();
+  if (!rawDirty || drafts.size || saving) return;
+  try {
+    const changes = rawChanges(JSON.parse($("raw-config").value));
+    if (!changes.size) {
+      resetRaw();
+      $("message").textContent = "No settings changed.";
+      return;
+    }
+    submitChanges(changes);
+  } catch (error) {
+    $("message").textContent = error.message;
   }
 });
 

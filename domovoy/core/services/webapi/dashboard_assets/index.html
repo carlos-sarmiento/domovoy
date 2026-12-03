@@ -22,32 +22,56 @@
           <button type="button" role="tab" id="logs-tab" aria-controls="logs-panel" aria-selected="false" tabindex="-1">Logs</button>
         </div>
         <section id="configuration-panel" role="tabpanel" aria-labelledby="configuration-tab">
+          <details class="app-section" open>
+            <summary>App artifacts</summary>
+            <ul id="config-artifacts" class="artifact-list"></ul>
+            <p id="config-no-artifacts" hidden>No app artifacts are exposed.</p>
+          </details>
           <form id="form">
             <div id="fields"></div>
             <button id="save" type="submit" disabled>Save settings</button>
           </form>
+          <details class="app-section" id="raw-section">
+            <summary>Raw configuration (JSON)</summary>
+            <form id="raw-form">
+              <label for="raw-config">Editable settings</label>
+              <textarea id="raw-config" rows="14" spellcheck="false"></textarea>
+              <div class="raw-actions">
+                <button id="raw-save" type="submit" disabled>Save JSON</button>
+                <button id="raw-discard" type="button" disabled>Discard JSON edits</button>
+              </div>
+            </form>
+          </details>
           <p id="message" role="status"></p>
         </section>
         <section id="entities-panel" role="tabpanel" aria-labelledby="entities-tab" hidden>
-          <h2>Configured entities</h2>
-          <div id="bindings"></div>
-          <p id="no-bindings" hidden>No entities are configured.</p>
-          <h2>App artifacts</h2>
-          <ul id="artifacts"></ul>
-          <p id="no-artifacts" hidden>No app artifacts are exposed.</p>
+          <details class="app-section" open>
+            <summary>Configured entities</summary>
+            <div id="bindings"></div>
+            <p id="no-bindings" hidden>No entities are configured.</p>
+          </details>
+          <details class="app-section" open>
+            <summary>App artifacts</summary>
+            <ul id="artifacts" class="artifact-list"></ul>
+            <p id="no-artifacts" hidden>No app artifacts are exposed.</p>
+          </details>
         </section>
         <section id="updates-panel" role="tabpanel" aria-labelledby="updates-tab" hidden>
-          <h2>Entity updates</h2>
-          <div class="table"><table>
-            <thead><tr><th>Entity</th><th>State</th><th>Last updated</th></tr></thead>
-            <tbody id="states"></tbody>
-          </table></div>
-          <p id="no-updates" hidden>No entities are exposed.</p>
+          <details class="app-section" open>
+            <summary>Entity updates</summary>
+            <div class="table"><table>
+              <thead><tr><th>Entity</th><th>State</th><th>Last updated</th></tr></thead>
+              <tbody id="states"></tbody>
+            </table></div>
+            <p id="no-updates" hidden>No entities are exposed.</p>
+          </details>
         </section>
         <section id="logs-panel" role="tabpanel" aria-labelledby="logs-tab" hidden>
-          <h2>App logs</h2>
-          <p id="logs-disabled" hidden>This app has not enabled dashboard logs.</p>
-          <pre id="logs" tabindex="0"></pre>
+          <details class="app-section" open>
+            <summary>App logs</summary>
+            <p id="logs-disabled" hidden>This app has not enabled dashboard logs.</p>
+            <pre id="logs" tabindex="0"></pre>
+          </details>
         </section>
       </div>
     </main>

@@ -25,6 +25,12 @@ network. The browser write checks still apply.
 
 ## App example
 
+![Configuration with read-only artifacts and collapsible groups](images/web-ui-configuration.png)
+
+![Raw JSON settings editor](images/web-ui-raw-configuration.png)
+
+![App logs in a separate tab](images/web-ui-logs.png)
+
 This example presents a thermostat picker and a refresh interval, tracks one
 room sensor, and enables a short live log for the app.
 
@@ -78,4 +84,7 @@ settings and restores the previous configuration if the app fails to start.
 The **Entities** tab lists configured bindings and read-only artifacts.
 **Updates** shows the latest cached Home Assistant states and timestamps,
 and **Logs** shows recent messages for the running app instance. Edit
-settings on the **Configuration** tab.
+settings on the **Configuration** tab. Read-only app artifacts appear at the
+top. Click the selected tab or a section heading to collapse it. The
+**Raw configuration (JSON)** section accepts the same editable settings,
+with the same validation. Keep the existing keys and structure when editing.
