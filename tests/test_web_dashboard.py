@@ -173,3 +173,22 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
             settings.save("example", {"thermostat": "sensor.old"})
             with self.assertLogs("domovoy.core.services.webapi.dashboard_settings", "WARNING"):
                 assert settings.apply("example", ExampleConfig()) == ExampleConfig()
+
+    async def test_passwordless_mode_accepts_ips_and_still_checks_writes(self) -> None:
+        dashboard = WebDashboard(None, AsyncMock(return_value={"example": self.wrapper}), self.save)
+        app = web.Application(middlewares=[dashboard.authenticate])
+        app.add_routes(dashboard.routes())
+        async with TestClient(TestServer(app)) as client:
+            url = "/dashboard/api/apps/example"
+            response = await client.get(url)
+            assert response.status == 200
+            data = await response.json()
+            response = await client.get(url, headers={"Host": "untrusted.example"})
+            assert response.status == 403
+            change = {"thermostat": "climate.bedroom"}
+            response = await client.put(url, json=change)
+            assert response.status == 403
+            response = await client.put(
+                url, headers={"X-Domovoy-CSRF": data["csrf"], "If-Match": data["revision"]}, json=change,
+            )
+            assert response.status == 200

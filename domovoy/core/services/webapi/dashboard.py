@@ -9,6 +9,7 @@ from base64 import b64decode
 from collections import deque
 from dataclasses import asdict, is_dataclass
 from hashlib import sha256
+from ipaddress import ip_address
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -51,11 +52,11 @@ class AppLogBuffer(logging.Handler):
 class WebDashboard:
     def __init__(
         self,
-        token: str,
+        token: str | None,
         get_apps: Callable[[], Awaitable[dict[str, AppWrapper]]],
         save_settings: Callable[[AppWrapper, dict[str, SettingValue]], Awaitable[None]],
     ) -> None:
-        self._token = token.encode()
+        self._token = token.encode() if token is not None else None
         self._csrf = secrets.token_urlsafe()
         self._get_apps = get_apps
         self._save_settings = save_settings
@@ -85,14 +86,23 @@ class WebDashboard:
         request: web.Request,
         handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
     ) -> web.StreamResponse:
-        scheme, _, credentials = request.headers.get("Authorization", "").partition(" ")
-        try:
-            decoded = b64decode(credentials, validate=True) if scheme.lower() == "basic" else b""
-        except ValueError:
-            decoded = b""
-        username, separator, password = decoded.partition(b":")
-        if username != b"domovoy" or not separator or not secrets.compare_digest(password, self._token):
-            raise web.HTTPUnauthorized(headers={"WWW-Authenticate": 'Basic realm="Domovoy", charset="UTF-8"'})
+        if self._token is None:
+            # A hostile hostname can resolve to a private address after DNS rebinding.
+            try:
+                host = request.url.host
+                if host != "localhost":
+                    ip_address(host or "")
+            except ValueError as error:
+                raise web.HTTPForbidden(text="Use an IP address or localhost in passwordless mode.") from error
+        else:
+            scheme, _, credentials = request.headers.get("Authorization", "").partition(" ")
+            try:
+                decoded = b64decode(credentials, validate=True) if scheme.lower() == "basic" else b""
+            except ValueError:
+                decoded = b""
+            username, separator, password = decoded.partition(b":")
+            if username != b"domovoy" or not separator or not secrets.compare_digest(password, self._token):
+                raise web.HTTPUnauthorized(headers={"WWW-Authenticate": 'Basic realm="Domovoy", charset="UTF-8"'})
         response = await handler(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = (

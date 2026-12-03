@@ -109,11 +109,12 @@ class AppEngine:
         self.__dashboard_settings: DashboardSettings | None = None
         self.__dashboard: WebDashboard | None = None
         if web_ui := get_main_config().web_ui:
-            if token := os.environ.get("DOMOVOY_WEB_UI_TOKEN"):
+            token = os.environ.get("DOMOVOY_WEB_UI_TOKEN") if web_ui.require_auth else None
+            if web_ui.require_auth and not token:
+                _logcore.warning("Web UI is disabled because DOMOVOY_WEB_UI_TOKEN is missing")
+            else:
                 self.__dashboard_settings = DashboardSettings(Path(web_ui.settings_file))
                 self.__dashboard = WebDashboard(token, self.__get_all_apps_by_name, self.__save_dashboard_settings)
-            else:
-                _logcore.warning("Web UI is disabled because DOMOVOY_WEB_UI_TOKEN is missing")
 
         self.__webapi = DomovoyWebApi(
             DomovoyServiceResources(

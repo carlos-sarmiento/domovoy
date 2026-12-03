@@ -103,6 +103,7 @@ class LoggingConfig(LoggingHandlerConfig):
 @dataclass(kw_only=True, frozen=True)
 class WebUiConfig:
     settings_file: str = "storage/web-ui.json"
+    require_auth: bool = True
 
 
 @deserialize(kw_only=True, frozen=True)

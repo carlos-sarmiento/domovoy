@@ -17,6 +17,12 @@ allows access to all apps that opt in and is separate from the Home Assistant
 access token. When the web UI is enabled, the same login also protects the
 GraphQL endpoint on this listener.
 
+For a trusted network, set `web_ui.require_auth: false` to skip the password
+and use an IP address or localhost to open the UI. Anyone who can reach the
+listener can then edit exposed app settings. Keep the port on the intended
+network. The browser write checks still apply.
+
+
 ## App example
 
 This example presents a thermostat picker and a refresh interval, tracks one
