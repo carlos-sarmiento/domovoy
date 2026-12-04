@@ -22,6 +22,7 @@ from domovoy.applications.dashboard import (
     DashboardConfig,
     DashboardHistoryChart,
     DashboardHistorySeries,
+    WeeklySetpoint,
 )
 from domovoy.core.app_infra import AppStatus, AppWrapper
 from domovoy.core.engine.engine import AppEngine
@@ -40,6 +41,10 @@ class ExampleConfig(AppConfigBase):
     interval: int = field(
         default=5,
         metadata={"dashboard": DashboardConfig(label="Interval", minimum=1, editable=False)},
+    )
+    schedule: list[WeeklySetpoint] = field(
+        default_factory=list,
+        metadata={"dashboard": DashboardConfig(label="Setpoints", weekly_setpoints=True)},
     )
     internal: str = "not part of the dashboard"
 
@@ -103,12 +108,28 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
         response = await self.client.get("/dashboard/api/apps/example", headers=self.auth)
         assert response.status == 200
         data = await response.json()
-        assert {field["name"] for field in data["fields"]} == {"thermostat", "interval"}
+        assert {field["name"] for field in data["fields"]} == {"thermostat", "interval", "schedule"}
         assert {choice["id"] for choice in data["choices"]} == {"climate.room", "climate.bedroom"}
         assert data["artifacts"] == ["sensor.room"]
         assert {row["id"] for row in data["updates"]} == {"climate.room", "sensor.room"}
         assert len(data["logs"]) == 1
         assert "in-scope log" in data["logs"][0]
+
+    async def test_weekly_setpoints_save_from_an_empty_schedule(self) -> None:
+        url = "/dashboard/api/apps/example"
+        response = await self.client.get(url, headers=self.auth)
+        data = await response.json()
+        field = next(field for field in data["fields"] if field["name"] == "schedule")
+        assert field["kind"] == "weekly_setpoints"
+        assert field["value"] == []
+        headers = self.auth | {"X-Domovoy-CSRF": data["csrf"], "If-Match": data["revision"]}
+        setpoint = {"weekday": 0, "time": "07:00", "temperature": 19.5}
+        response = await self.client.put(url, headers=headers, json={"schedule": [setpoint, setpoint]})
+        assert response.status == 400
+        self.save.assert_not_awaited()
+        response = await self.client.put(url, headers=headers, json={"schedule": [setpoint]})
+        assert response.status == 200
+        self.save.assert_awaited_once_with(self.wrapper, {"schedule": [setpoint]})
 
     async def test_history_only_queries_configured_entities_and_artifacts(self) -> None:
         url = "/dashboard/api/apps/example/history"

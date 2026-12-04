@@ -1,3 +1,6 @@
+import { mountSchedule } from "./schedule.js";
+
+const scheduleUnmount = [];
 const $ = id => document.getElementById(id);
 const drafts = new Map();
 let active;
@@ -16,7 +19,7 @@ function updateEditControls() {
   $("raw-save").disabled = !rawDirty || saving || drafts.size > 0;
   $("raw-discard").disabled = !rawDirty || saving;
   $("raw-config").readOnly = !rawBase || saving || drafts.size > 0;
-  for (const fieldset of $("fields").querySelectorAll("fieldset")) {
+  for (const fieldset of $("fields").querySelectorAll(":scope > details > fieldset")) {
     fieldset.disabled = rawDirty || saving;
   }
 }
@@ -91,6 +94,11 @@ function listPicker(field, value) {
 
 function setting(field) {
   const value = drafts.get(field.name) ?? field.value;
+  if (field.kind === "weekly_setpoints") {
+    const container = element("div");
+    scheduleUnmount.push(mountSchedule(container, field, value, next => record(field, next)));
+    return container;
+  }
   if (!field.editable) {
     const row = element("div");
     row.className = "setting";
@@ -171,9 +179,9 @@ for (const [index, tab] of tabs.entries()) {
 function groupSettings(fields) {
   const groups = new Map();
   for (const field of fields) {
-    const key = field.group?.key ?? "";
+    const key = field.group?.key ?? (field.kind === "weekly_setpoints" ? field.name : "");
     if (!groups.has(key)) {
-      groups.set(key, { key, label: field.group?.label ?? "General", fields: [] });
+      groups.set(key, { key, label: field.group?.label ?? (field.kind === "weekly_setpoints" ? field.label : "General"), fields: [] });
     }
     groups.get(key).fields.push(field);
   }
@@ -295,6 +303,7 @@ function renderDetail(rebuild) {
   $("title").textContent = detail.title;
   $("connection").textContent = detail.status;
   if (rebuild) {
+    for (const unmount of scheduleUnmount.splice(0)) unmount();
     const open = expandedGroups($("fields"));
     $("fields").replaceChildren(...(detail.fields.length
       ? groupSettings(detail.fields).map(group => settingsSection(group, open))

@@ -88,3 +88,9 @@ settings on the **Configuration** tab. Read-only app artifacts appear at the
 top. Click the selected tab or a section heading to collapse it. The
 **Raw configuration (JSON)** section accepts the same editable settings,
 with the same validation. Keep the existing keys and structure when editing.
+
+## Frontend assets
+
+The dashboard serves its static assets locally. To rebuild the Tailwind
+styles and the shadcn/ui schedule editor, run `npm ci && npm run build`
+in `frontend/` and include the generated assets in the change.

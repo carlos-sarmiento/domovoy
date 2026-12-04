@@ -173,7 +173,8 @@ class WebDashboard:
                 observed.setdefault(value, None)
             elif field.kind == "entities" and isinstance(value, list):
                 for entity_id in value:
-                    observed.setdefault(entity_id, None)
+                    if isinstance(entity_id, str):
+                        observed.setdefault(entity_id, None)
             if field.editable:
                 domains.update(field.domains)
         return fields, artifacts, observed, domains
@@ -300,7 +301,7 @@ class WebDashboard:
                 if field.kind == "entity" and isinstance(previous, str):
                     allowed.add(previous)
                 elif field.kind == "entities" and isinstance(previous, list):
-                    allowed.update(previous)
+                    allowed.update(entity for entity in previous if isinstance(entity, str))
                 changes[key] = validate_value(field, value, allowed)
             except ValueError as error:
                 raise web.HTTPBadRequest(text=str(error)) from error

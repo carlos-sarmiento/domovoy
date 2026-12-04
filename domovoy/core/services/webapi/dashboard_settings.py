@@ -10,15 +10,16 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Literal, cast
 
-from domovoy.applications.dashboard import DashboardConfig
+from domovoy.applications.dashboard import DashboardConfig, validate_weekly_setpoints
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from domovoy.applications import AppConfigBase
+    from domovoy.applications.dashboard import WeeklySetpoint
 
-type SettingValue = str | int | bool | list[str]
-type SettingKind = Literal["text", "integer", "boolean", "entity", "entities"]
+type SettingValue = str | int | bool | list[str] | list[WeeklySetpoint]
+type SettingKind = Literal["text", "integer", "boolean", "entity", "entities", "weekly_setpoints"]
 
 _ENTITY_ID = re.compile(r"[a-z][a-z0-9_]*\.[a-z0-9_]+")
 _LOG = logging.getLogger(__name__)
@@ -77,7 +78,9 @@ def discover_settings(
                     yield from discover_settings(item, (*field_path, index), f"{prefix}{item_label} · ", group)
         elif isinstance(options, DashboardConfig):
             kind: SettingKind
-            if isinstance(value, bool):
+            if options.weekly_setpoints and isinstance(value, list):
+                kind = "weekly_setpoints"
+            elif isinstance(value, bool):
                 kind = "boolean"
             elif isinstance(value, int):
                 kind = "integer"
@@ -104,6 +107,8 @@ def discover_settings(
 
 def validate_value(field: Setting, value: object, entities: set[str] | None = None) -> SettingValue:
     match field.kind:
+        case "weekly_setpoints":
+            return validate_weekly_setpoints(value)
         case "text":
             if isinstance(value, str):
                 return value
