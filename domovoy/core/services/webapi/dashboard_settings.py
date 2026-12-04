@@ -43,6 +43,7 @@ class Setting:
     editable: bool
     path: tuple[str | int, ...]
     group: SettingGroup | None
+    setpoint_entities: tuple[str, ...] | None = None
 
 
 def discover_settings(
@@ -78,6 +79,13 @@ def discover_settings(
                     yield from discover_settings(item, (*field_path, index), f"{prefix}{item_label} · ", group)
         elif isinstance(options, DashboardConfig):
             kind: SettingKind
+            setpoint_entities = None
+            if options.setpoint_entities_from:
+                collection, attribute = options.setpoint_entities_from
+                setpoint_entities = tuple(dict.fromkeys(
+                    entity for item in getattr(config, collection)
+                    if isinstance(entity := getattr(item, attribute), str)
+                ))
             if options.weekly_setpoints and isinstance(value, list):
                 kind = "weekly_setpoints"
             elif isinstance(value, bool):
@@ -102,13 +110,16 @@ def discover_settings(
                 options.editable,
                 field_path,
                 group,
+                setpoint_entities,
             )
 
 
 def validate_value(field: Setting, value: object, entities: set[str] | None = None) -> SettingValue:
     match field.kind:
         case "weekly_setpoints":
-            return validate_weekly_setpoints(value)
+            return validate_weekly_setpoints(
+                value, set(field.setpoint_entities) if field.setpoint_entities is not None else None,
+            )
         case "text":
             if isinstance(value, str):
                 return value

@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import isfinite
 from re import fullmatch
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -50,32 +49,54 @@ type DashboardHistoryFunction = Callable[[Sequence[DashboardHistorySample]], Das
 class WeeklySetpoint(TypedDict):
     weekday: int
     time: str
-    temperature: float
+    temperature: NotRequired[float]
+    targets: NotRequired[dict[str, float]]
 
 
-def validate_weekly_setpoints(value: object) -> list[WeeklySetpoint]:
-    """Validate one local wall-clock setpoint per weekday and minute."""
-    message = "Use up to 100 schedule rows with a weekday, HH:MM time and numeric temperature."
+def _temperature(value: object) -> float:
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not -1000 <= value <= 1000:
+        raise ValueError("Enter a numeric target temperature.")
+    return float(value)
+
+
+def validate_weekly_setpoints(
+    value: object, entities: set[str] | None = None,
+) -> list[WeeklySetpoint]:
+    """Validate a local weekly schedule, including existing broadcast setpoints."""
+    message = "Use up to 100 schedule rows with a weekday, HH:MM time and at least one setpoint."
     if not isinstance(value, list) or len(value) > 100:
         raise ValueError(message)
     slots: dict[tuple[int, str], WeeklySetpoint] = {}
     for row in value:
-        if not isinstance(row, dict) or row.keys() != {"weekday", "time", "temperature"}:
+        if not isinstance(row, dict) or row.keys() not in (
+            {"weekday", "time", "temperature"}, {"weekday", "time", "targets"},
+        ):
             raise ValueError(message)
-        day, at, temperature = row["weekday"], row["time"], row["temperature"]
+        day, at = row["weekday"], row["time"]
         if (
-            type(day) is not int
+            not isinstance(day, int)
+            or isinstance(day, bool)
             or not 0 <= day <= 6
             or not isinstance(at, str)
             or not fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", at)
-            or type(temperature) not in {int, float}
-            or abs(temperature) > 1000
-            or not isfinite(temperature)
         ):
             raise ValueError(message)
         if (day, at) in slots:
             raise ValueError("Each day and time can appear only once.")
-        slots[day, at] = {"weekday": day, "time": at, "temperature": float(temperature)}
+        entry: WeeklySetpoint = {"weekday": day, "time": at}
+        if "temperature" in row:
+            entry["temperature"] = _temperature(row["temperature"])
+        else:
+            targets = row["targets"]
+            if not isinstance(targets, dict) or not targets or any(
+                not isinstance(entity, str)
+                or not fullmatch(r"climate\.[a-z0-9_]+", entity)
+                or (entities is not None and entity not in entities)
+                for entity in targets
+            ):
+                raise ValueError("Choose at least one configured thermostat for each schedule row.")
+            entry["targets"] = {entity: _temperature(temp) for entity, temp in targets.items()}
+        slots[day, at] = entry
     return list(slots.values())
 
 
@@ -89,6 +110,7 @@ class DashboardConfig:
     maximum: int | None = None
     editable: bool = True
     weekly_setpoints: bool = False
+    setpoint_entities_from: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -96,7 +96,9 @@ function setting(field) {
   const value = drafts.get(field.name) ?? field.value;
   if (field.kind === "weekly_setpoints") {
     const container = element("div");
-    scheduleUnmount.push(mountSchedule(container, field, value, next => record(field, next)));
+    const names = new Map(detail.updates.map(entity => [entity.id, entity.name]));
+    const choices = (field.setpoint_entities ?? []).map(id => ({id, name: names.get(id) ?? id}));
+    scheduleUnmount.push(mountSchedule(container, field, choices, value, next => record(field, next)));
     return container;
   }
   if (!field.editable) {

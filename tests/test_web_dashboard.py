@@ -42,9 +42,14 @@ class ExampleConfig(AppConfigBase):
         default=5,
         metadata={"dashboard": DashboardConfig(label="Interval", minimum=1, editable=False)},
     )
+    valves: tuple[SimpleNamespace, ...] = field(default_factory=lambda: (
+        SimpleNamespace(entity="climate.room"), SimpleNamespace(entity="climate.bedroom"),
+    ))
     schedule: list[WeeklySetpoint] = field(
         default_factory=list,
-        metadata={"dashboard": DashboardConfig(label="Setpoints", weekly_setpoints=True)},
+        metadata={"dashboard": DashboardConfig(
+            label="Setpoints", weekly_setpoints=True, setpoint_entities_from=("valves", "entity"),
+        )},
     )
     internal: str = "not part of the dashboard"
 
@@ -122,9 +127,14 @@ class WebDashboardTests(IsolatedAsyncioTestCase):
         field = next(field for field in data["fields"] if field["name"] == "schedule")
         assert field["kind"] == "weekly_setpoints"
         assert field["value"] == []
+        assert field["setpoint_entities"] == ["climate.room", "climate.bedroom"]
         headers = self.auth | {"X-Domovoy-CSRF": data["csrf"], "If-Match": data["revision"]}
-        setpoint = {"weekday": 0, "time": "07:00", "temperature": 19.5}
+        setpoint = {"weekday": 0, "time": "07:00", "targets": {"climate.room": 19.5, "climate.bedroom": 18}}
         response = await self.client.put(url, headers=headers, json={"schedule": [setpoint, setpoint]})
+        assert response.status == 400
+        response = await self.client.put(
+            url, headers=headers, json={"schedule": [setpoint | {"targets": {"climate.other": 20}}]},
+        )
         assert response.status == 400
         self.save.assert_not_awaited()
         response = await self.client.put(url, headers=headers, json={"schedule": [setpoint]})
