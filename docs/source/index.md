@@ -38,6 +38,7 @@ guides/state-management
 guides/type-stubs
 guides/hot-reload
 guides/mixins
+guides/web-dashboard
 guides/requirements
 ```
 

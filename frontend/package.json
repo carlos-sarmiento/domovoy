@@ -1,0 +1,20 @@
+{
+  "name": "domovoy-dashboard",
+  "private": true,
+  "scripts": {
+    "build": "tailwindcss -i dashboard.css -o ../domovoy/mixins/dashboard/assets/dashboard.css --minify && esbuild schedule.jsx --bundle --minify --format=esm --jsx=automatic --legal-comments=inline --banner:js=\"$(printf '/*!\\n%s\\n*/' \"$(cat LICENSE-shadcn.md)\")\" --outfile=../domovoy/mixins/dashboard/assets/schedule.js"
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.2.4",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "esbuild": "^0.27.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

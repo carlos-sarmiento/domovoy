@@ -19,6 +19,7 @@ This section provides in-depth guides for using Domovoy's features.
 | [Type Stubs](type-stubs.md)                | Auto-generated types for entities and services |
 | [Hot Reload](hot-reload.md)                | Development workflow with automatic reloading |
 | [Mixins](mixins.md)                        | Sharing code between apps                     |
+| [Web Dashboard Mixin](web-dashboard.md)    | Editing app settings and reading logs from a browser |
 | [Installing Dependencies](requirements.md) | Adding Python packages for your apps          |
 
 ## Quick Reference
