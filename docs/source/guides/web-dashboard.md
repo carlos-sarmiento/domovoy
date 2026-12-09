@@ -2,7 +2,7 @@
 
 `DashboardMixin` gives an app a web page where you can edit its settings, see the
 entities it uses, and read its recent logs, without editing app code or opening
-container logs. It is opt-in per app: inherit from the mixin, and the app joins
+container logs. It is opt-in per app: add the mixin to the app's bases, and the app joins
 a dashboard that Domovoy serves at `/dashboard/` on its own port (8082 by
 default). Apps that don't use the mixin are unaffected.
 
@@ -20,7 +20,7 @@ room sensor, and enables a short live log for the app.
 ```python
 from dataclasses import dataclass, field
 
-from domovoy.applications import AppConfigBase
+from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.registration import register_app
 from domovoy.mixins.dashboard import AppDashboard, DashboardArtifact, DashboardConfig, DashboardMixin
 
@@ -37,8 +37,8 @@ class RoomConfig(AppConfigBase):
     )
 
 
-class RoomComfortApp(DashboardMixin[RoomConfig]):
-    dashboard = AppDashboard(title="Room comfort", show_logs=True)
+class RoomComfortApp(DashboardMixin, AppBase[RoomConfig]):
+    dashboard_options = AppDashboard(title="Room comfort", show_logs=True)
 
     def get_dashboard_artifacts(self) -> tuple[DashboardArtifact, ...]:
         return (DashboardArtifact(entity_id="sensor.living_room_temperature"),)
@@ -53,11 +53,15 @@ class RoomComfortApp(DashboardMixin[RoomConfig]):
 register_app(app_class=RoomComfortApp, app_name="room_comfort", config=RoomConfig())
 ```
 
-`DashboardMixin[TConfig]` is an `AppBase[TConfig]`, so it replaces `AppBase` in
-the class bases. It combines with other mixins as usual, for example
-`class MyApp(AlertsMixin, DashboardMixin[MyConfig])`. If the app overrides
-`finalize()`, call `await super().finalize()` so the app leaves the dashboard
-when it stops.
+Like other mixins, `DashboardMixin` extends `AppBaseWithoutConfig` and sits
+next to `AppBase[...]` in the class bases, alongside any other mixins:
+`class MyApp(AlertsMixin, DashboardMixin, AppBase[MyConfig])`. It sets up in
+`initialize()`, so if the app overrides `initialize()` and calls
+`await super().initialize()`, the mixin runs first either way. Per-instance
+state lives in `self.dashboard`, a `DashboardMixinImpl`. The app's own surface
+is the `dashboard_options` class attribute and the two hooks below. If the app
+overrides `finalize()`, call `await super().finalize()` so the app leaves the
+dashboard when it stops.
 
 ## Declaring settings
 
@@ -77,10 +81,11 @@ dashboard graphs the entity's recorded state.
 ## Saving settings
 
 The dashboard stores overrides in a JSON file, keyed by app name. Each time a
-dashboard app starts, the mixin applies its saved overrides on top of the
-config passed to `register_app()`, so `self.config` already includes them. The
-registered config, without overrides, stays available as
-`self.dashboard_defaults`. Saved values that fail validation, for example an
+dashboard app initializes, the mixin applies its saved overrides on top of the
+config passed to `register_app()` before the rest of `initialize()` runs, so
+`self.config` already includes them there and in every callback. Code in an
+app's `__init__` still sees the registered config. The registered config,
+without overrides, stays available as `self.dashboard.defaults`. Saved values that fail validation, for example an
 entity outside the field's domains, are ignored with a warning.
 
 When you save, the dashboard validates the changes and restarts the app with

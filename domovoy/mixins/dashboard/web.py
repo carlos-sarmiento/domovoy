@@ -37,6 +37,8 @@ if TYPE_CHECKING:
     from .mixin import DashboardMixin
     from .settings import SettingValue
 
+    type DashboardApp = DashboardMixin.DashboardMixinImpl
+
 ASSETS = Path(__file__).with_name("assets")
 
 _LOG = logging.getLogger(__name__)
@@ -93,7 +95,7 @@ class DashboardServer:
         self.settings = DashboardSettings(config.settings_file)
         self._token = config.token.encode() if config.require_auth and config.token is not None else None
         self._csrf = secrets.token_urlsafe()
-        self._apps: dict[str, DashboardMixin] = {}
+        self._apps: dict[str, DashboardApp] = {}
         self._logs: dict[int, tuple[logging.Logger, AppLogBuffer]] = {}
         self._save_lock = asyncio.Lock()
         self._start_lock = asyncio.Lock()
@@ -128,23 +130,24 @@ class DashboardServer:
 
     # App registry
 
-    def register(self, app: DashboardMixin, logger: logging.Logger | logging.LoggerAdapter, app_id: str) -> None:
-        name = app.meta.get_app_name()
+    def register(self, app: DashboardApp) -> None:
+        name = app.app_name
         previous = self._apps.get(name)
         if previous is not None and previous is not app:
             # The previous instance did not unregister, for example because its finalize() skipped super().
             self.unregister(previous)
         self._apps[name] = app
-        if not app.dashboard.show_logs or id(app) in self._logs:
+        if not app.options.show_logs or id(app) in self._logs:
             return
+        logger, app_id = app.get_log_source()
         while isinstance(logger, logging.LoggerAdapter):
             logger = logger.logger
         handler = AppLogBuffer(app_id)
         logger.addHandler(handler)
         self._logs[id(app)] = (logger, handler)
 
-    def unregister(self, app: DashboardMixin) -> None:
-        name = app.meta.get_app_name()
+    def unregister(self, app: DashboardApp) -> None:
+        name = app.app_name
         if self._apps.get(name) is app:
             del self._apps[name]
         log = self._logs.pop(id(app), None)
@@ -153,7 +156,7 @@ class DashboardServer:
             logger.removeHandler(handler)
             handler.close()
 
-    def _live_apps(self) -> dict[str, DashboardMixin]:
+    def _live_apps(self) -> dict[str, DashboardApp]:
         return {name: app for name, app in self._apps.items() if app.meta.get_status() not in _INACTIVE}
 
     # HTTP
@@ -209,12 +212,12 @@ class DashboardServer:
     async def apps(self, _request: web.Request) -> web.Response:
         return web.json_response(
             [
-                {"name": name, "title": app.dashboard.title or name, "status": app.meta.get_status()}
+                {"name": name, "title": app.title, "status": app.meta.get_status()}
                 for name, app in self._live_apps().items()
             ],
         )
 
-    def _lookup(self, request: web.Request) -> DashboardMixin:
+    def _lookup(self, request: web.Request) -> DashboardApp:
         app = self._live_apps().get(request.match_info["app"])
         if app is None:
             raise web.HTTPNotFound
@@ -232,10 +235,10 @@ class DashboardServer:
 
     @staticmethod
     def _dashboard_entities(
-        app: DashboardMixin,
+        app: DashboardApp,
     ) -> tuple[list[dict[str, object]], dict[str, str | None], dict[str, str | None], set[str]]:
         fields = []
-        artifacts = {item.entity_id: item.label for item in app.get_dashboard_artifacts()}
+        artifacts = {item.entity_id: item.label for item in app.get_artifacts()}
         observed = dict(artifacts)
         domains = set()
         for field in discover_settings(app.config):
@@ -264,7 +267,7 @@ class DashboardServer:
         if entity_id not in observed:
             raise web.HTTPNotFound(text="Entity is not exposed by this app.")
 
-        transform = app.get_dashboard_history(entity_id)
+        transform = app.get_history(entity_id)
         end = datetime.now(UTC)
         start = end - timedelta(hours=int(hours))
         try:
@@ -328,7 +331,7 @@ class DashboardServer:
         log = self._logs.get(id(app))
         return web.json_response(
             {
-                "title": app.dashboard.title or app.meta.get_app_name(),
+                "title": app.title,
                 "status": app.meta.get_status(),
                 "fields": fields,
                 "choices": [
@@ -343,7 +346,7 @@ class DashboardServer:
         )
 
     @staticmethod
-    def revision(app: DashboardMixin) -> str:
+    def revision(app: DashboardApp) -> str:
         fields = [(field.name, field.value) for field in discover_settings(app.config)]
         return sha256(json.dumps([id(app), fields], sort_keys=True).encode()).hexdigest()
 
@@ -384,15 +387,15 @@ class DashboardServer:
             raise web.HTTPConflict(text=str(error)) from error
         return web.json_response({"saved": True})
 
-    async def apply_settings(self, app: DashboardMixin, changes: dict[str, SettingValue]) -> None:
+    async def apply_settings(self, app: DashboardApp, changes: dict[str, SettingValue]) -> None:
         """Restart the app with the changes staged, and persist them only if the new instance runs."""
         async with self._save_lock:
-            name = app.meta.get_app_name()
+            name = app.app_name
             if self._apps.get(name) is not app:
                 raise ValueError("The app reloaded. Refresh the dashboard before saving again.")
             if app.meta.get_status() != AppStatus.RUNNING:
                 raise ValueError("The app is not running.")
-            candidate = self.settings.compatible_overrides(name, app.dashboard_defaults) | changes
+            candidate = self.settings.compatible_overrides(name, app.defaults) | changes
             self.settings.staged[name] = candidate
             try:
                 await app.meta.restart_app()
