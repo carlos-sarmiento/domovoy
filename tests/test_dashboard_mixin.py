@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from aiohttp import encode_basic_auth
 from aiohttp.test_utils import TestClient, TestServer
 
-from domovoy.applications import AppConfigBase
+from domovoy.applications import AppBase, AppConfigBase
 from domovoy.core.app_infra import AppStatus
 from domovoy.mixins.dashboard import (
     AppDashboard,
@@ -70,15 +70,23 @@ def state(entity_id: str, value: str) -> EntityState:
     return EntityState(EntityID(entity_id), value, now, now, {}, {})
 
 
-def fake_app(name: str = "example", status: AppStatus = AppStatus.RUNNING, **overrides: object) -> DashboardMixin:
-    """Build a stand-in with only the attributes the dashboard server reads from an app."""
+def fake_app(
+    name: str = "example",
+    status: AppStatus = AppStatus.RUNNING,
+    logger: logging.Logger | None = None,
+    **overrides: object,
+) -> DashboardMixin.DashboardMixinImpl:
+    """Build a stand-in for the per-instance object the dashboard server reads."""
     app = SimpleNamespace(
+        app_name=name,
+        title=SPEC.title,
+        options=SPEC,
         config=ExampleConfig(),
-        dashboard_defaults=ExampleConfig(),
-        dashboard=SPEC,
+        defaults=ExampleConfig(),
         meta=Mock(get_app_name=Mock(return_value=name), get_status=Mock(return_value=status), restart_app=AsyncMock()),
-        get_dashboard_history=lambda _entity: None,
-        get_dashboard_artifacts=lambda: (DashboardArtifact(entity_id="sensor.room", label="Room temperature"),),
+        get_history=lambda _entity: None,
+        get_artifacts=lambda: (DashboardArtifact(entity_id="sensor.room", label="Room temperature"),),
+        get_log_source=lambda: (logger or logging.getLogger("test-dashboard"), f"{name}-{id(app)}"),
         hass=SimpleNamespace(
             send_raw_command=AsyncMock(),
             get_all_entities=lambda: [
@@ -90,7 +98,7 @@ def fake_app(name: str = "example", status: AppStatus = AppStatus.RUNNING, **ove
     )
     for key, value in overrides.items():
         setattr(app, key, value)
-    return cast("DashboardMixin", app)
+    return cast("DashboardMixin.DashboardMixinImpl", app)
 
 
 class DashboardServerTests(IsolatedAsyncioTestCase):
@@ -99,9 +107,9 @@ class DashboardServerTests(IsolatedAsyncioTestCase):
         self.logger = logging.getLogger("test-dashboard")
         self.logger.setLevel(logging.INFO)
         self.history_transform = Mock(return_value=None)
-        self.app = fake_app(get_dashboard_history=self.history_transform)
+        self.app = fake_app(get_history=self.history_transform, get_log_source=lambda: (self.logger, "app-1"))
         self.server = self.make_server("test-token")
-        self.server.register(self.app, self.logger, "app-1")
+        self.server.register(self.app)
         self.save = self.enterContext(patch.object(self.server, "apply_settings", AsyncMock()))
         self.logger.info("in-scope log", extra={"app_id": "app-1"})
         self.logger.warning("unrelated app log", extra={"app_id": "another"})
@@ -137,7 +145,7 @@ class DashboardServerTests(IsolatedAsyncioTestCase):
         assert "in-scope log" in data["logs"][0]
 
     async def test_lists_only_live_apps(self) -> None:
-        self.server.register(fake_app("broken", AppStatus.FAILED), self.logger, "app-2")
+        self.server.register(fake_app("broken", AppStatus.FAILED))
         response = await self.client.get("/dashboard/api/apps", headers=self.auth)
         assert await response.json() == [{"name": "example", "title": "Example", "status": "running"}]
         response = await self.client.get("/dashboard/api/apps/broken", headers=self.auth)
@@ -232,7 +240,7 @@ class DashboardServerTests(IsolatedAsyncioTestCase):
 
     async def test_passwordless_mode_accepts_ips_and_still_checks_writes(self) -> None:
         server = self.make_server(None)
-        server.register(self.app, self.logger, "app-1")
+        server.register(self.app)
         self.enterContext(patch.object(server, "apply_settings", AsyncMock()))
         async with TestClient(TestServer(server.application())) as client:
             url = "/dashboard/api/apps/example"
@@ -259,14 +267,14 @@ class ApplySettingsTests(IsolatedAsyncioTestCase):
         self.server = DashboardServer(DashboardServerConfig(settings_file=Path(self.directory) / "dashboard.json"))
         self.server.settings.save("example", {"thermostat": "climate.room"})
         self.app = fake_app()
-        self.server.register(self.app, logging.getLogger("test-dashboard"), "app-1")
+        self.server.register(self.app)
         self.restart = cast("AsyncMock", self.app.meta.restart_app)
 
     async def test_successful_restart_persists_settings(self) -> None:
         async def restart() -> None:
             assert self.server.settings.staged["example"] == {"thermostat": "climate.bedroom"}
             self.server.unregister(self.app)
-            self.server.register(fake_app(), logging.getLogger("test-dashboard"), "app-2")
+            self.server.register(fake_app())
 
         self.restart.side_effect = restart
         await self.server.apply_settings(self.app, {"thermostat": "climate.bedroom"})
@@ -283,7 +291,7 @@ class ApplySettingsTests(IsolatedAsyncioTestCase):
             assert DashboardSettings(self.server.settings.path).overrides["example"]["thermostat"] == "climate.room"
             self.server.unregister(self.app)
             if len(calls) == 1:
-                self.server.register(fake_app(status=AppStatus.FAILED), logging.getLogger("test-dashboard"), "app-2")
+                self.server.register(fake_app(status=AppStatus.FAILED))
 
         self.restart.side_effect = restart
         with self.assertRaisesRegex(ValueError, "Previous settings were restored"):  # noqa: PT027
@@ -293,7 +301,7 @@ class ApplySettingsTests(IsolatedAsyncioTestCase):
         assert self.server.settings.overrides["example"] == {"thermostat": "climate.room"}
 
     async def test_rejects_saves_from_a_replaced_instance(self) -> None:
-        self.server.register(fake_app(), logging.getLogger("test-dashboard"), "app-2")
+        self.server.register(fake_app())
         with self.assertRaisesRegex(ValueError, "The app reloaded"):  # noqa: PT027
             await self.server.apply_settings(self.app, {"thermostat": "climate.bedroom"})
         self.restart.assert_not_awaited()
@@ -348,8 +356,8 @@ class SettingsTests(IsolatedAsyncioTestCase):
         assert [setting.label for setting in settings[1:]] == ["Limit", "Limit", "Limit"]
 
 
-class ExampleApp(DashboardMixin[ExampleConfig]):
-    dashboard = SPEC
+class ExampleApp(DashboardMixin, AppBase[ExampleConfig]):
+    dashboard_options = SPEC
 
 
 class MixinTests(IsolatedAsyncioTestCase):
@@ -361,6 +369,7 @@ class MixinTests(IsolatedAsyncioTestCase):
         set_dashboard_server(self.server)
         self.addCleanup(set_dashboard_server, None)
         self.logger = logging.getLogger("test-dashboard-mixin")
+        self.addCleanup(self.logger.handlers.clear)
 
     def build(self) -> ExampleApp:
         meta = Mock(get_app_name=Mock(return_value="example"), get_status=Mock(return_value=AppStatus.RUNNING))
@@ -368,17 +377,21 @@ class MixinTests(IsolatedAsyncioTestCase):
         plugins = [Mock() for _ in range(5)]
         return ExampleApp(ExampleConfig(), meta, log, *plugins)  # type: ignore[arg-type]
 
-    async def test_applies_saved_overrides_and_keeps_registered_defaults(self) -> None:
+    async def test_applies_saved_overrides_on_initialize_and_keeps_registered_defaults(self) -> None:
         app = self.build()
+        assert app.config.thermostat == "climate.room"
+        await app.initialize()
         assert app.config.thermostat == "climate.bedroom"
-        assert app.dashboard_defaults == ExampleConfig()
+        assert app.dashboard.config is app.config
+        assert app.dashboard.defaults == ExampleConfig()
+        assert app.dashboard.title == "Example"
 
     async def test_registers_once_and_unregisters_on_finalize(self) -> None:
         app = self.build()
         # Domovoy calls the parent's initialize() and then the app's, which here is the same method.
         await app.initialize()
         await app.initialize()
-        assert self.server._live_apps() == {"example": app}  # noqa: SLF001
+        assert self.server._live_apps() == {"example": app.dashboard}  # noqa: SLF001
         assert len(self.logger.handlers) == 1
         await app.finalize()
         assert self.server._live_apps() == {}  # noqa: SLF001
@@ -389,7 +402,15 @@ class MixinTests(IsolatedAsyncioTestCase):
         await stale.initialize()
         fresh = self.build()
         await fresh.initialize()
-        assert self.server._live_apps() == {"example": fresh}  # noqa: SLF001
+        assert self.server._live_apps() == {"example": fresh.dashboard}  # noqa: SLF001
         assert len(self.logger.handlers) == 1
         await fresh.finalize()
         assert self.logger.handlers == []
+
+    async def test_runs_without_a_dashboard_when_the_server_is_disabled(self) -> None:
+        set_dashboard_server(None)
+        with patch.dict("os.environ", {}, clear=True), self.assertLogs("domovoy.mixins.dashboard.web", "WARNING"):
+            app = self.build()
+            await app.initialize()
+            await app.finalize()
+        assert app.config == ExampleConfig()
