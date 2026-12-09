@@ -78,6 +78,7 @@ guides/shell
 guides/type-stubs
 guides/hot-reload
 guides/mixins
+guides/web-dashboard
 guides/requirements
 :::
 
