@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime
 import re
 
-import orjson as json
+import meteorjson as json
 from websockets.typing import Data
 
 from domovoy.core.logging import get_logger

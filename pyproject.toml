@@ -1,6 +1,6 @@
 [project]
 name = "domovoy"
-version = "0.12.0"
+version = "0.12.1"
 description = ""
 authors = [{ name = "carlos-sarmiento" }]
 requires-python = ">=3.14.2"
@@ -18,7 +18,7 @@ dependencies = [
     "aiohttp>=3.14.5",
     "strawberry-graphql>=0.345.0",
     "cron-converter>=2.0.3",
-    "orjson>=3.13.0",
+    "meteorjson>=3.13.0,<4",
     "idna>=3.21",
     "pytz>=2026.6",
     "requests>=2.34.2,<3",
