@@ -87,6 +87,8 @@ logs:
 
 ### Available Handlers
 
+Choose a handler based on where you want logs to go.
+
 #### StreamLoggingHandler
 
 Outputs to console (stdout or stderr):
@@ -179,7 +181,7 @@ python domovoy/cli.py --config /path/to/config.yml
 ```
 
 | Option.    | Description                           |
-|------------|---------------------------------------|
+| ---------- | ------------------------------------- |
 | `--config` | Path to configuration file (required) |
 
 ## Next Steps

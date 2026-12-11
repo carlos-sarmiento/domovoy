@@ -5,7 +5,7 @@ This section contains real-world examples extracted from production Domovoy apps
 ## Example Categories
 
 | Example                               | Description                                           |
-|---------------------------------------|-------------------------------------------------------|
+| ------------------------------------- | ----------------------------------------------------- |
 | [Simple Toggle](simple-toggle.md)     | Basic on/off automations at specific times            |
 | [State Listeners](state-listeners.md) | Reacting to entity state changes                      |
 | [Scheduling](scheduling.md)           | Time-based automations (daily, sun events, intervals) |
@@ -14,6 +14,8 @@ This section contains real-world examples extracted from production Domovoy apps
 | [Advanced Patterns](advanced.md)      | Mixins, concurrent operations, state machines         |
 
 ## Quick Reference
+
+These snippets show how to register an app and use its plugins.
 
 ### Minimal App
 
@@ -85,4 +87,5 @@ sensor = await self.servents.create_sensor("id", "Name")
 
 ## Source Code
 
-These examples are based on production apps. See the full source files for complete implementations with error handling and edge cases.
+These examples are based on production apps. See the full source files for
+complete implementations with error handling and edge cases.

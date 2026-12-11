@@ -6,11 +6,14 @@ This guide covers the fundamentals of creating Domovoy apps.
 
 Every Domovoy app consists of three parts:
 
-1. **Configuration class** - Defines the app's configurable parameters. It is always accessible inside the app as `self.config`
+1. **Configuration class** - Defines the app's configurable parameters.
+   It is always accessible inside the app as `self.config`
 2. **App class** - Contains the automation logic
 3. **Registration** - Tells Domovoy to run the app
 
 ## Basic App Template
+
+Use the template that matches your app's configuration needs.
 
 ### With Configuration
 
@@ -73,7 +76,7 @@ register_app(
 
 App files must end with the configured suffix (default: `_apps.py`).
 
-```
+```text
 apps/
 ├── lighting_apps.py      # Valid - will be loaded
 ├── climate_apps.py       # Valid - will be loaded
@@ -87,7 +90,7 @@ apps/
 Every app has access to these plugins through `self`:
 
 | Plugin           | Purpose                                                 |
-|------------------|---------------------------------------------------------|
+| ---------------- | ------------------------------------------------------- |
 | `self.hass`      | Home Assistant integration (states, services, triggers) |
 | `self.callbacks` | Event listening and scheduling                          |
 | `self.servents`  | Create Home Assistant entities                          |
@@ -172,9 +175,13 @@ If `initialize()` raises an exception, the app enters the **FAILED** state.
 
 ## Best Practices
 
-### Make `initialize()` Idempotent
+These patterns help callbacks and resources behave correctly across reloads.
 
-Since apps can be reloaded (due to hot-reload), your `initialize()` should be safe to call multiple times. Callbacks generated with the callbacks plugin will be automatically cleaned-up during hot reload.
+### Make Initialization Idempotent
+
+Since apps can be reloaded (due to hot-reload), your `initialize()` should be
+safe to call multiple times. Callbacks generated with the callbacks plugin will
+be automatically cleaned up during hot reload.
 
 ```python
 async def initialize(self) -> None:
@@ -182,7 +189,7 @@ async def initialize(self) -> None:
     self.callbacks.listen_state(self.config.entity_id, self.on_state_change)
 ```
 
-### Use `finalize()` for Cleanup
+### Clean Up During Finalization
 
 Clean up resources that shouldn't persist across reloads:
 
