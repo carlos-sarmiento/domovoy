@@ -14,6 +14,12 @@ class MyApp(AlertsMixin, NotificationMixin, AppBase[MyAppConfig]):
         await self.notify_house_tts("Hello!")
 ```
 
+## Mixins Included with Domovoy
+
+| Mixin | Module | Purpose |
+| ----- | ------ | ------- |
+| [`DashboardMixin`](web-dashboard.md) | `domovoy.mixins.dashboard` | A web page to edit an app's settings, see its entities and read its logs |
+
 ## Creating a Mixin
 
 ### Basic Mixin Structure
