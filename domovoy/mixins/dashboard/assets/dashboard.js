@@ -1,6 +1,6 @@
-import { mountSchedule } from "./schedule.js";
+import { mountField } from "./schedule.js";
 
-const scheduleUnmount = [];
+const fieldUnmount = [];
 const $ = id => document.getElementById(id);
 const drafts = new Map();
 let active;
@@ -94,11 +94,11 @@ function listPicker(field, value) {
 
 function setting(field) {
   const value = drafts.get(field.name) ?? field.value;
-  if (field.kind === "weekly_setpoints") {
+  if (field.kind === "weekly_setpoints" || (field.editable && ["boolean", "text", "cron"].includes(field.kind))) {
     const container = element("div");
     const names = new Map(detail.updates.map(entity => [entity.id, entity.name]));
     const choices = (field.setpoint_entities ?? []).map(id => ({id, name: names.get(id) ?? id}));
-    scheduleUnmount.push(mountSchedule(container, field, choices, value, next => record(field, next)));
+    fieldUnmount.push(mountField(container, field, choices, value, next => record(field, next)));
     return container;
   }
   if (!field.editable) {
@@ -119,25 +119,15 @@ function setting(field) {
     input.addEventListener("change", () => record(field, input.value));
   } else {
     input = element("input");
-    if (field.kind === "boolean") {
-      input.type = "checkbox";
-      input.checked = value;
-      input.addEventListener("change", () => record(field, input.checked));
-    } else if (field.kind === "integer") {
-      input.type = "number";
-      input.step = "1";
-      input.required = true;
-      if (field.minimum !== null) input.min = field.minimum;
-      if (field.maximum !== null) input.max = field.maximum;
-      input.value = value;
-      input.addEventListener("input", () => {
-        if (input.validity.valid) record(field, input.valueAsNumber);
-      });
-    } else {
-      input.type = "text";
-      input.value = value;
-      input.addEventListener("input", () => record(field, input.value));
-    }
+    input.type = "number";
+    input.step = "1";
+    input.required = true;
+    if (field.minimum !== null) input.min = field.minimum;
+    if (field.maximum !== null) input.max = field.maximum;
+    input.value = value;
+    input.addEventListener("input", () => {
+      if (input.validity.valid) record(field, input.valueAsNumber);
+    });
   }
   label.append(element("span", field.label), input);
   return label;
@@ -305,7 +295,7 @@ function renderDetail(rebuild) {
   $("title").textContent = detail.title;
   $("connection").textContent = detail.status;
   if (rebuild) {
-    for (const unmount of scheduleUnmount.splice(0)) unmount();
+    for (const unmount of fieldUnmount.splice(0)) unmount();
     const open = expandedGroups($("fields"));
     $("fields").replaceChildren(...(detail.fields.length
       ? groupSettings(detail.fields).map(group => settingsSection(group, open))
