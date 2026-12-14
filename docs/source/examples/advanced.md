@@ -9,6 +9,7 @@ Share functionality across apps:
 ```python
 from domovoy.applications import AppBase, AppBaseWithoutConfig, AppConfigBase
 
+
 # Define a mixin
 class AlertsMixin(AppBaseWithoutConfig):
     class AlertsImpl:
@@ -26,6 +27,7 @@ class AlertsMixin(AppBaseWithoutConfig):
     async def initialize(self) -> None:
         await super().initialize()
         self.alerts = AlertsMixin.AlertsImpl(self.hass)
+
 
 # Use the mixin
 class MyApp(AlertsMixin, AppBase[MyConfig]):
@@ -56,6 +58,7 @@ class NotificationMixin(PartyModeMixin, AppBaseWithoutConfig):
             message=message,
         )
 
+
 # App gets both mixins
 class MyApp(NotificationMixin, AppBase[Config]):
     async def initialize(self) -> None:
@@ -76,13 +79,11 @@ Use asyncio for parallel operations:
 ```python
 import asyncio
 
+
 class MultiZoneController(AppBase[ZoneConfig]):
     async def initialize(self) -> None:
         # Create many entities in parallel
-        self.zones = await asyncio.gather(*[
-            self.create_zone(zone)
-            for zone in self.config.zones
-        ])
+        self.zones = await asyncio.gather(*[self.create_zone(zone) for zone in self.config.zones])
 
     async def create_zone(self, zone: ZoneInfo):
         sensor, switch, button = await asyncio.gather(
@@ -112,12 +113,14 @@ Manage complex states:
 from enum import Enum
 from typing import Literal
 
+
 class SystemState(Enum):
     IDLE = "idle"
     WARMING_UP = "warming_up"
     RUNNING = "running"
     COOLING_DOWN = "cooling_down"
     ERROR = "error"
+
 
 class StateMachineApp(AppBase[StateMachineConfig]):
     state: SystemState = SystemState.IDLE
@@ -176,6 +179,7 @@ Call external services:
 ```python
 import aiohttp
 
+
 class WeatherIntegration(AppBase[WeatherConfig]):
     session: aiohttp.ClientSession | None = None
 
@@ -223,8 +227,10 @@ from typing_extensions import TypeGuard
 ValidMode = Literal["auto", "manual", "schedule", "off"]
 VALID_MODES: list[str] = list(get_args(ValidMode))
 
+
 def is_valid_mode(value: str) -> TypeGuard[ValidMode]:
     return value in VALID_MODES
+
 
 class TypeSafeApp(AppBase[Config]):
     async def on_mode_change(self, new) -> None:
@@ -257,6 +263,7 @@ Save state across restarts:
 ```python
 import json
 from pathlib import Path
+
 
 class PersistentApp(AppBase[PersistentConfig]):
     storage_path: Path

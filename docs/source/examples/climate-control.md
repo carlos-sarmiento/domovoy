@@ -12,15 +12,18 @@ import datetime
 from domovoy.applications import AppBase, AppConfigBase
 from domovoy.plugins.hass.types import EntityID
 
+
 @dataclass
 class SchedulePoint:
     time: datetime.time
     temperature: float
 
+
 @dataclass
 class ThermostatConfig(AppConfigBase):
     thermostat: EntityID
     schedule: list[SchedulePoint]
+
 
 class ScheduledThermostat(AppBase[ThermostatConfig]):
     async def initialize(self) -> None:
@@ -37,6 +40,7 @@ class ScheduledThermostat(AppBase[ThermostatConfig]):
             temperature=target_temp,
         )
 
+
 # Usage
 register_app(
     app_class=ScheduledThermostat,
@@ -44,8 +48,8 @@ register_app(
     config=ThermostatConfig(
         thermostat="climate.main_floor",  # type: ignore
         schedule=[
-            SchedulePoint(datetime.time(6, 0), 72),   # Wake
-            SchedulePoint(datetime.time(8, 0), 68),   # Away
+            SchedulePoint(datetime.time(6, 0), 72),  # Wake
+            SchedulePoint(datetime.time(8, 0), 68),  # Away
             SchedulePoint(datetime.time(17, 0), 72),  # Home
             SchedulePoint(datetime.time(22, 0), 68),  # Sleep
         ],
@@ -61,6 +65,7 @@ Use the best available temperature sensor:
 from dataclasses import dataclass
 from domovoy.plugins.hass.domains import SensorEntity, BinarySensorEntity
 
+
 @dataclass
 class SmartHVACConfig(AppConfigBase):
     thermostat: EntityID
@@ -68,6 +73,7 @@ class SmartHVACConfig(AppConfigBase):
     presence_priority: dict[BinarySensorEntity, SensorEntity]
     target_temperature: float
     hysteresis: float = 0.5
+
 
 class SmartHVAC(AppBase[SmartHVACConfig]):
     async def initialize(self) -> None:
@@ -159,6 +165,7 @@ class PauseConfig(AppConfigBase):
     pause_delay: Interval  # How long open before pausing
     resume_delay: Interval  # How long closed before resuming
 
+
 class PausableHVAC(AppBase[PauseConfig]):
     saved_mode: str | None = None
 
@@ -168,10 +175,7 @@ class PausableHVAC(AppBase[PauseConfig]):
 
     async def check_pause(self) -> None:
         # Check if any sensor is open
-        any_open = any(
-            self.hass.get_state(s) == "on"
-            for s in self.config.pause_sensors
-        )
+        any_open = any(self.hass.get_state(s) == "on" for s in self.config.pause_sensors)
 
         if any_open:
             await self.pause_hvac()
@@ -210,10 +214,12 @@ from typing import Literal
 
 HVACMode = Literal["Auto", "Cool", "Heat", "Off", "Schedule"]
 
+
 @dataclass
 class HVACModeConfig(AppConfigBase):
     thermostat: EntityID
     modes: list[HVACMode]
+
 
 class HVACModeController(AppBase[HVACModeConfig]):
     async def initialize(self) -> None:
@@ -258,6 +264,7 @@ class FreezeProtectionConfig(AppConfigBase):
     outdoor_temp_sensor: SensorEntity
     freeze_threshold: float = 35.0  # °F
     protection_temp: float = 55.0
+
 
 class FreezeProtection(AppBase[FreezeProtectionConfig]):
     protection_active: bool = False

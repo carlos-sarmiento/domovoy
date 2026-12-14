@@ -1,4 +1,4 @@
-"""Configuration and artifact declarations for the Domovoy web UI."""
+"""Declarations an app uses to describe its dashboard: exposed settings, artifacts and history charts."""
 
 from __future__ import annotations
 
@@ -60,7 +60,8 @@ def _temperature(value: object) -> float:
 
 
 def validate_weekly_setpoints(
-    value: object, entities: set[str] | None = None,
+    value: object,
+    entities: set[str] | None = None,
 ) -> list[WeeklySetpoint]:
     """Validate a local weekly schedule, including existing broadcast setpoints."""
     message = "Use up to 100 schedule rows with a weekday, HH:MM time and at least one setpoint."
@@ -69,7 +70,8 @@ def validate_weekly_setpoints(
     slots: dict[tuple[int, str], WeeklySetpoint] = {}
     for row in value:
         if not isinstance(row, dict) or row.keys() not in (
-            {"weekday", "time", "temperature"}, {"weekday", "time", "targets"},
+            {"weekday", "time", "temperature"},
+            {"weekday", "time", "targets"},
         ):
             raise ValueError(message)
         day, at = row["weekday"], row["time"]
@@ -88,11 +90,15 @@ def validate_weekly_setpoints(
             entry["temperature"] = _temperature(row["temperature"])
         else:
             targets = row["targets"]
-            if not isinstance(targets, dict) or not targets or any(
-                not isinstance(entity, str)
-                or not fullmatch(r"climate\.[a-z0-9_]+", entity)
-                or (entities is not None and entity not in entities)
-                for entity in targets
+            if (
+                not isinstance(targets, dict)
+                or not targets
+                or any(
+                    not isinstance(entity, str)
+                    or not fullmatch(r"climate\.[a-z0-9_]+", entity)
+                    or (entities is not None and entity not in entities)
+                    for entity in targets
+                )
             ):
                 raise ValueError("Choose at least one configured thermostat for each schedule row.")
             entry["targets"] = {entity: _temperature(temp) for entity, temp in targets.items()}
@@ -123,5 +129,7 @@ class DashboardArtifact:
 
 @dataclass(frozen=True, kw_only=True)
 class AppDashboard:
-    title: str
+    """How an app appears on the dashboard. The title defaults to the app name."""
+
+    title: str | None = None
     show_logs: bool = False

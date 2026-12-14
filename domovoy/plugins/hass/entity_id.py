@@ -79,9 +79,9 @@ class EntityID[T]:
 
         if (device_class is None and state_class is None) or device_class == "enum":
             target_type = str
-        if device_class in ["date"]:
+        if device_class == "date":
             target_type = datetime.date
-        elif device_class in ["timestamp"]:
+        elif device_class == "timestamp":
             target_type = datetime.datetime
 
         return self.__parse_state_for_type(target_type, full_state.state)

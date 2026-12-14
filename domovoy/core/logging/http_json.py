@@ -84,7 +84,7 @@ class JsonHtttpHandler(logging.Handler):
             data["app_name"] = args["app_name"]
 
         if record.exc_info:
-            tp, obj, trace = record.exc_info
+            tp, obj, _ = record.exc_info
             data["exception"] = {
                 "message": str(obj),
                 "type": tp.__name__ if tp else None,
@@ -114,13 +114,14 @@ class JsonHtttpHandler(logging.Handler):
 
                     try:
                         self.session.post(self.url, data=data)
-                    except requests.exceptions.ConnectionError as e:
+                    except requests.exceptions.ConnectionError:
                         now = datetime.datetime.now(datetime.UTC)
                         if self.last_exception is None or now - self.last_exception >= datetime.timedelta(minutes=1):
-                            from domovoy.core.logging import logging_infra_logger
+                            from domovoy.core.logging import logging_infra_logger  # noqa: PLC0415
 
                             logging_infra_logger.critical(
-                                "Failed to submit logs to: {destination}. There have been {additional_failures} additional failures since the last message",
+                                "Failed to submit logs to: {destination}. "
+                                "There have been {additional_failures} additional failures since the last message",
                                 destination=self.url,
                                 additional_failures=self.exception_count,
                             )

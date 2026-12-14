@@ -62,7 +62,7 @@ class HassWebsocketApi:
         self.__in_flight_ops = {}
         self.__event_callbacks = {}
         self.__connection_state_task = []
-        self.__cmd_queue = deque([])
+        self.__cmd_queue = deque()
         self.__uri = uri
         self.__access_token = access_token
         self.__connection_state_callback = connection_state_callback or self.__dummy_callback
@@ -335,7 +335,7 @@ class HassWebsocketApi:
                         _logcore.trace("Sending message to hass")
                         await websocket.send(encoded_message, text=True)
                     except HassApiParseError as e:
-                        (cmd, future) = self.__in_flight_ops[message_id]
+                        (_, future) = self.__in_flight_ops[message_id]
                         self.__in_flight_ops.pop(message_id)
                         future.set_exception(e)
 

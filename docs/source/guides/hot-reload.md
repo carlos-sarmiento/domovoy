@@ -65,9 +65,10 @@ Use `finalize()` to clean up resources that shouldn't persist:
 async def initialize(self) -> None:
     self.session = aiohttp.ClientSession()
 
+
 async def finalize(self) -> None:
     # Clean up external resources
-    if hasattr(self, 'session'):
+    if hasattr(self, "session"):
         await self.session.close()
 ```
 
@@ -77,10 +78,12 @@ async def finalize(self) -> None:
 # Bad: Global state persists across reloads
 _global_counter = 0
 
+
 class MyApp(AppBase[MyAppConfig]):
     async def initialize(self) -> None:
         global _global_counter
         _global_counter += 1  # Keeps incrementing on reload!
+
 
 # Good: Instance state is reset on reload
 class MyApp(AppBase[MyAppConfig]):
@@ -153,6 +156,7 @@ async def initialize(self) -> None:
     # Setup code
     self.log.info("App initialized successfully")
 
+
 async def finalize(self) -> None:
     self.log.info("App finalizing...")
     # Cleanup code
@@ -204,15 +208,14 @@ Smaller apps reload faster and are easier to debug:
 
 ```python
 # Good: One responsibility per app
-class LightController(AppBase[LightConfig]):
-    ...
+class LightController(AppBase[LightConfig]): ...
 
-class MotionHandler(AppBase[MotionConfig]):
-    ...
+
+class MotionHandler(AppBase[MotionConfig]): ...
+
 
 # Avoid: One giant app doing everything
-class EverythingApp(AppBase[HugeConfig]):
-    ...
+class EverythingApp(AppBase[HugeConfig]): ...
 ```
 
 ### Use Typed Configuration
@@ -223,7 +226,7 @@ Catch errors at reload time:
 @dataclass
 class MyAppConfig(AppConfigBase):
     entity_id: EntityID  # Type checked
-    threshold: float     # Type checked
+    threshold: float  # Type checked
 ```
 
 ### Test Incrementally

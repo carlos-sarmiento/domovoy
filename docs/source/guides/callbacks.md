@@ -11,12 +11,14 @@ React when an entity's state changes:
 ```python
 from domovoy.plugins.hass.types import HassValue
 
+
 async def initialize(self) -> None:
     self.callbacks.listen_state(
         self.config.entity_id,
         self.on_state_change,
         immediate=True,  # Call immediately with current state
     )
+
 
 async def on_state_change(self, new: HassValue) -> None:
     self.log.info("State changed to: {state}", state=new)
@@ -31,9 +33,11 @@ Callbacks only receive the parameters they declare:
 async def on_change(self, new: HassValue) -> None:
     pass
 
+
 # Include old value
 async def on_change(self, old: HassValue, new: HassValue) -> None:
     pass
+
 
 # Full signature
 async def on_change(self, entity_id: EntityID, attribute: str, old: HassValue, new: HassValue) -> None:
@@ -62,6 +66,7 @@ async def initialize(self) -> None:
         "zwave_js_value_notification",
         self.on_zwave_event,
     )
+
 
 async def on_zwave_event(self, event_name: str, data: dict) -> None:
     self.log.info("Received event: {name}", name=event_name)
@@ -179,6 +184,7 @@ async def initialize(self) -> None:
         "now",
     )
 
+
 async def stop_checking(self) -> None:
     self.callbacks.cancel_callback(self.callback_id)
 ```
@@ -196,6 +202,7 @@ async def initialize(self) -> None:
             immediate=True,
             zone_name=zone.name,  # Extra kwarg passed to callback
         )
+
 
 async def on_zone_change(
     self,

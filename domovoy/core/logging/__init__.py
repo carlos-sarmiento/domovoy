@@ -190,13 +190,9 @@ def __build_logger_with_config(
 
     for handler_config in config.handlers:
         if include_app_name:
-            formatter = (
-                handler_config.formatter_with_app_name
-                if handler_config.formatter_with_app_name
-                else config_formatter_with_app_name
-            )
+            formatter = handler_config.formatter_with_app_name or config_formatter_with_app_name
         else:
-            formatter = handler_config.formatter if handler_config.formatter else config_formatter
+            formatter = handler_config.formatter or config_formatter
 
         if isinstance(handler_config, OpenObserveLoggingHandler):
             handler = JsonHtttpHandler(

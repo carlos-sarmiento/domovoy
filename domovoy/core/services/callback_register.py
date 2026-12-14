@@ -70,15 +70,16 @@ class CallbackRegister(DomovoyService):
                 "callback_id that is not registered. callback_id: {callback_id}",
                 callback_id=callback_id,
             )
+            return
 
         wrapper = self.__callback_to_wrapper_mappings[callback_id]
 
         callback_info = wrapper.scheduler_callbacks[callback_id]
 
-        wrapper.logger.exception(
+        wrapper.logger.error(
             "Received an error for callback {callback} from apscheduler",
-            exception,
             callback=get_callback_true_name(callback_info.callback),
+            exc_info=exception,
         )
 
     def start(self) -> None:

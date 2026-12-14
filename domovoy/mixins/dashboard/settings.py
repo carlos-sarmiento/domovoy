@@ -10,13 +10,14 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Literal, cast
 
-from domovoy.applications.dashboard import DashboardConfig, validate_weekly_setpoints
+from .declarations import DashboardConfig, validate_weekly_setpoints
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from domovoy.applications import AppConfigBase
-    from domovoy.applications.dashboard import WeeklySetpoint
+
+    from .declarations import WeeklySetpoint
 
 type SettingValue = str | int | bool | list[str] | list[WeeklySetpoint]
 type SettingKind = Literal["text", "integer", "boolean", "entity", "entities", "weekly_setpoints"]
@@ -73,7 +74,9 @@ def discover_settings(
                 item_label = f"{label} {index + 1}"
                 if group is None:
                     yield from discover_settings(
-                        item, (*field_path, index), group=SettingGroup(f"{name}.{index}", item_label),
+                        item,
+                        (*field_path, index),
+                        group=SettingGroup(f"{name}.{index}", item_label),
                     )
                 else:
                     yield from discover_settings(item, (*field_path, index), f"{prefix}{item_label} · ", group)
@@ -82,10 +85,13 @@ def discover_settings(
             setpoint_entities = None
             if options.setpoint_entities_from:
                 collection, attribute = options.setpoint_entities_from
-                setpoint_entities = tuple(dict.fromkeys(
-                    entity for item in getattr(config, collection)
-                    if isinstance(entity := getattr(item, attribute), str)
-                ))
+                setpoint_entities = tuple(
+                    dict.fromkeys(
+                        entity
+                        for item in getattr(config, collection)
+                        if isinstance(entity := getattr(item, attribute), str)
+                    )
+                )
             if options.weekly_setpoints and isinstance(value, list):
                 kind = "weekly_setpoints"
             elif isinstance(value, bool):
@@ -118,7 +124,8 @@ def validate_value(field: Setting, value: object, entities: set[str] | None = No
     match field.kind:
         case "weekly_setpoints":
             return validate_weekly_setpoints(
-                value, set(field.setpoint_entities) if field.setpoint_entities is not None else None,
+                value,
+                set(field.setpoint_entities) if field.setpoint_entities is not None else None,
             )
         case "text":
             if isinstance(value, str):
@@ -179,7 +186,7 @@ class DashboardSettings:
             self.overrides = stored
         except FileNotFoundError:
             pass
-        except (OSError, ValueError):
+        except OSError, ValueError:
             _LOG.warning("Could not read dashboard overrides from %s; using app defaults", path, exc_info=True)
 
     def compatible_overrides(self, app_name: str, config: AppConfigBase) -> dict[str, SettingValue]:
@@ -205,7 +212,7 @@ class DashboardSettings:
             try:
                 value = validate_value(field, saved[field.name])
                 result = cast("AppConfigBase", replace_at(result, field.path, value))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 if strict or staged:
                     raise
                 _LOG.warning("Ignoring incompatible dashboard override %s.%s", app_name, field.name, exc_info=True)

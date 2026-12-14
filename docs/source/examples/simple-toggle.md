@@ -12,11 +12,13 @@ from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.registration import register_app
 from domovoy.plugins.hass.types import EntityID
 
+
 @dataclass
 class ToggleAtTimeConfig(AppConfigBase):
     start: str  # Time to turn on (e.g., "08:00:00")
-    stop: str   # Time to turn off (e.g., "22:00:00")
+    stop: str  # Time to turn off (e.g., "22:00:00")
     entity_id: EntityID | list[EntityID]
+
 
 class ToggleAtTime(AppBase[ToggleAtTimeConfig]):
     async def initialize(self) -> None:
@@ -24,14 +26,11 @@ class ToggleAtTime(AppBase[ToggleAtTimeConfig]):
         self.callbacks.run_daily(self.deactivate, self.config.stop)
 
     async def activate(self) -> None:
-        await self.hass.services.homeassistant.turn_on(
-            entity_id=self.config.entity_id
-        )
+        await self.hass.services.homeassistant.turn_on(entity_id=self.config.entity_id)
 
     async def deactivate(self) -> None:
-        await self.hass.services.homeassistant.turn_off(
-            entity_id=self.config.entity_id
-        )
+        await self.hass.services.homeassistant.turn_off(entity_id=self.config.entity_id)
+
 
 # Usage
 register_app(
@@ -55,10 +54,12 @@ from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.registration import register_app
 from domovoy.plugins.hass.types import EntityID, HassValue
 
+
 @dataclass
 class ToggleAtScheduleConfig(AppConfigBase):
     schedule_id: EntityID  # schedule.my_schedule
     entity_id: EntityID | list[EntityID]
+
 
 class ToggleAtSchedule(AppBase[ToggleAtScheduleConfig]):
     async def initialize(self) -> None:
@@ -70,13 +71,10 @@ class ToggleAtSchedule(AppBase[ToggleAtScheduleConfig]):
 
     async def on_schedule_change(self, new: HassValue) -> None:
         if new == "on":
-            await self.hass.services.homeassistant.turn_on(
-                entity_id=self.config.entity_id
-            )
+            await self.hass.services.homeassistant.turn_on(entity_id=self.config.entity_id)
         else:
-            await self.hass.services.homeassistant.turn_off(
-                entity_id=self.config.entity_id
-            )
+            await self.hass.services.homeassistant.turn_off(entity_id=self.config.entity_id)
+
 
 # Usage
 register_app(
@@ -100,11 +98,13 @@ from domovoy.applications.registration import register_app
 from domovoy.plugins.hass.domains import SensorEntity, SwitchEntity, LightEntity
 from domovoy.plugins.hass.types import HassValue
 
+
 @dataclass
 class ToggleWithButtonConfig(AppConfigBase):
     entity_id: SwitchEntity | LightEntity | list[SwitchEntity | LightEntity]
     trigger_entity_id: SensorEntity  # Button/action sensor
     trigger_states: str | list[str]  # States that trigger toggle
+
 
 class ToggleWithButton(AppBase[ToggleWithButtonConfig]):
     async def initialize(self) -> None:
@@ -114,16 +114,13 @@ class ToggleWithButton(AppBase[ToggleWithButtonConfig]):
         )
 
         self.trigger_states = (
-            self.config.trigger_states
-            if isinstance(self.config.trigger_states, list)
-            else [self.config.trigger_states]
+            self.config.trigger_states if isinstance(self.config.trigger_states, list) else [self.config.trigger_states]
         )
 
     async def on_button_press(self, new: HassValue) -> None:
         if new in self.trigger_states:
-            await self.hass.services.homeassistant.toggle(
-                entity_id=self.config.entity_id
-            )
+            await self.hass.services.homeassistant.toggle(entity_id=self.config.entity_id)
+
 
 # Usage - toggle lights on double-tap
 register_app(

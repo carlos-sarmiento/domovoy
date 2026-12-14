@@ -32,12 +32,13 @@ getting-started/configuration
 guides/index
 guides/callbacks
 guides/hass
-guides/web-ui
+guides/dashboards
 guides/servents
 guides/state-management
 guides/type-stubs
 guides/hot-reload
 guides/mixins
+guides/web-dashboard
 guides/requirements
 ```
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import inspect
 from pathlib import Path
-from typing import Literal, TypeVar
+from typing import Literal
 
 from domovoy.applications import AppBase, AppConfigBase
 from domovoy.core.configuration import get_main_config
@@ -11,8 +11,6 @@ from domovoy.core.logging import get_logger
 from domovoy.core.task_utils import run_and_forget_task
 
 _logcore = get_logger(__name__)
-
-TConfig = TypeVar("TConfig", bound=AppConfigBase)
 
 
 def __actual_registration[TConfig: AppConfigBase](
@@ -45,7 +43,7 @@ def __actual_registration[TConfig: AppConfigBase](
     )
 
 
-def register_app(
+def register_app[TConfig: AppConfigBase](
     *,
     app_class: type[AppBase[TConfig]],
     app_name: str,
@@ -104,7 +102,7 @@ def register_app(
     )
 
 
-def register_app_multiple(
+def register_app_multiple[TConfig: AppConfigBase](
     *,
     app_class: type[AppBase[TConfig]],
     configs: dict[str, TConfig],

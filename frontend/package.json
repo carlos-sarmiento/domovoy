@@ -2,7 +2,7 @@
   "name": "domovoy-dashboard",
   "private": true,
   "scripts": {
-    "build": "tailwindcss -i dashboard.css -o ../domovoy/core/services/webapi/dashboard_assets/dashboard.css --minify && esbuild schedule.jsx --bundle --minify --format=esm --jsx=automatic --legal-comments=inline --banner:js=\"$(printf '/*!\\n%s\\n*/' \"$(cat LICENSE-shadcn.md)\")\" --outfile=../domovoy/core/services/webapi/dashboard_assets/schedule.js"
+    "build": "tailwindcss -i dashboard.css -o ../domovoy/mixins/dashboard/assets/dashboard.css --minify && esbuild schedule.jsx --bundle --minify --format=esm --jsx=automatic --legal-comments=inline --banner:js=\"$(printf '/*!\\n%s\\n*/' \"$(cat LICENSE-shadcn.md)\")\" --outfile=../domovoy/mixins/dashboard/assets/schedule.js"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.4",

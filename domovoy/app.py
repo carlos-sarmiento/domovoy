@@ -35,7 +35,7 @@ async def start(*, wait_for_all_tasks_before_exit: bool = True) -> None:
 
         _logcore.trace("Inserting App path into Python PATH")
         app_path = get_main_config().app_path
-        app_path = Path(app_path).resolve()
+        app_path = Path(app_path).resolve()  # noqa: ASYNC240 - runs once at startup
 
         parent_app_path = (app_path / os.pardir).resolve()
 
@@ -101,6 +101,6 @@ async def loop_until_exit() -> None:
                 _logcore.trace("Async Loop was Cancelled")
                 raise
 
-    except (KeyboardInterrupt, SystemExit, asyncio.CancelledError):
+    except KeyboardInterrupt, SystemExit, asyncio.CancelledError:
         _logcore.warning("Received termination signal")
         return

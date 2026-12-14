@@ -47,7 +47,7 @@ async def initialize(self) -> None:
     )
 
     # Set state
-    await self.door_sensor.set_on()   # Set to "on"
+    await self.door_sensor.set_on()  # Set to "on"
     await self.door_sensor.set_off()  # Set to "off"
     await self.door_sensor.set_to(True)  # Using boolean
 ```
@@ -80,6 +80,7 @@ async def initialize(self) -> None:
         button_name="Reset Counter",
         event_name_to_fire="counter_reset",
     )
+
 
 async def on_reset_pressed(self) -> None:
     self.log.info("Reset button pressed!")
@@ -229,6 +230,7 @@ Create multiple entities in parallel for faster initialization:
 ```python
 import asyncio
 
+
 async def initialize(self) -> None:
     sensor, switch, button = await asyncio.gather(
         self.servents.create_sensor("temp", "Temperature"),
@@ -294,10 +296,10 @@ sensor = await self.servents.create_sensor(
 
 ```python
 # Good - clear and descriptive
-servent_id="hvac_temperature_setpoint"
+servent_id = "hvac_temperature_setpoint"
 
 # Bad - too generic
-servent_id="temp"
+servent_id = "temp"
 ```
 
 ### Listen to Your Own Entities
@@ -317,6 +319,7 @@ async def initialize(self) -> None:
         self.mode_select.get_entity_id(),
         self.on_mode_changed,
     )
+
 
 async def on_mode_changed(self, new: HassValue) -> None:
     self.log.info("Mode changed to: {mode}", mode=new)

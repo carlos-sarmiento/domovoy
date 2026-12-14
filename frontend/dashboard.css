@@ -3,7 +3,7 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./schedule.jsx";
 @source "./button.tsx";
-@source "../domovoy/core/services/webapi/dashboard_assets/index.html";
+@source "../domovoy/mixins/dashboard/assets/index.html";
 
 @theme inline {
   --color-background: #0e1420;

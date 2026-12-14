@@ -1,5 +1,4 @@
 import asyncio
-from typing import TYPE_CHECKING
 
 from aiohttp import web
 from strawberry.aiohttp.views import GraphQLView
@@ -8,9 +7,6 @@ from domovoy.core.logging import get_logger
 from domovoy.core.services.service import DomovoyService, DomovoyServiceResources
 
 from .schema import build_schema
-
-if TYPE_CHECKING:
-    from .dashboard import WebDashboard
 
 _logcore = get_logger(__name__)
 
@@ -21,22 +17,19 @@ class DomovoyWebApi(DomovoyService):
     def __init__(
         self,
         resources: DomovoyServiceResources,
-        *,
-        dashboard: WebDashboard | None = None,
     ) -> None:
         super().__init__(resources)
         self.__resources = resources
-        self.__dashboard = dashboard
 
     def start(self) -> None:
         _logcore.info("Configuring webapi")
+        routes = web.RouteTableDef()
+
         schema = build_schema(self.__resources.get_all_apps_by_name)
 
-        middlewares = [self.__dashboard.authenticate] if self.__dashboard else []
-        app = web.Application(middlewares=middlewares)
+        app = web.Application()
         app.add_routes([web.route("*", "/graphql", GraphQLView(schema=schema))])
-        if self.__dashboard:
-            app.add_routes(self.__dashboard.routes())
+        app.add_routes(routes)
 
         # set up the web server
         self.__runner = web.AppRunner(app)
