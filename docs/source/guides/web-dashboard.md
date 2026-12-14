@@ -78,6 +78,62 @@ Override `get_dashboard_history(entity_id)` to return a function that turns
 recorded history samples into a `DashboardHistoryChart`. Without it, the
 dashboard graphs the entity's recorded state.
 
+## Reusable schedule controls
+
+A string field with `DashboardConfig(cron=True)` displays a recurrence picker.
+You can use it in any app. Ordinary strings and booleans use the same text
+input and switch as the setpoint editor.
+
+```python
+@dataclass(frozen=True)
+class ReminderConfig(AppConfigBase):
+    name: str = field(default="Morning", metadata={"dashboard": DashboardConfig()})
+    enabled: bool = field(default=True, metadata={"dashboard": DashboardConfig()})
+    when: str = field(default="30 7 * * 1,2,3,4,5", metadata={"dashboard": DashboardConfig(cron=True)})
+```
+
+The picker accepts a fixed minute and hour with one of three repeat options.
+
+| Repeat | Expression | Local time |
+| --- | --- | --- |
+| Every day | `0 7 * * *` | 07:00 |
+| Selected weekdays | `30 8 * * 0,6` | 08:30 on Saturday and Sunday |
+| Day of month | `0 9 31 * *` | 09:00 on the 31st in months that have one |
+
+Cron weekdays use Sunday 0 through Saturday 6. Ranges, steps and month
+filters are unsupported. The app decides when to run its callbacks and
+which time zone to use. The dashboard only edits and validates the values.
+
+### Thermostat setpoints
+
+![Schedule name, enable switch, recurrence picker and thermostat target](images/web-dashboard-schedule.png)
+
+Use a `list[WeeklySetpoint]` field with
+`DashboardConfig(weekly_setpoints=True, setpoint_entities_from=("valves", "entity"))`
+when the config has a `valves` collection whose items expose an `entity` ID.
+Each row supports an optional name of up to 100 characters. Switch a row
+off and select **Save settings** to keep its targets for later.
+
+```python
+from domovoy.mixins.dashboard import WeeklySetpoint, setpoint_rule
+
+row: WeeklySetpoint = {
+    "name": "Weekend mornings",
+    "enabled": True,
+    "cron": "30 8 * * 0,6",
+    "targets": {"climate.bedroom": 19.5},
+}
+if row.get("enabled", True):
+    time, month_day, weekdays = setpoint_rule(row)
+```
+
+Apps must skip disabled rows. A missing `enabled` flag means enabled.
+`setpoint_rule` returns the local HH:MM time, an optional day of month and
+a tuple of Python weekdays (Monday 0, Sunday 6). An empty tuple means any
+weekday. It also accepts older `weekday` and `time` rows with Monday 0.
+A single `temperature` instead of `targets` applies to all configured valves.
+Combine identical recurrences in one row.
+
 ## Saving settings
 
 The dashboard stores overrides in a JSON file, keyed by app name. Each time a
@@ -90,8 +146,8 @@ entity outside the field's domains, are ignored with a warning.
 
 When you save, the dashboard validates the changes and restarts the app with
 them staged. It writes the file only if the new instance reaches the running
-state. Otherwise it restarts the app with the previous settings and reports the
-failure. Saves from a page that was loaded before the app reloaded are
+state. If startup fails, the dashboard tries the previous settings and checks
+that the replacement app is running before reporting recovery. Saves from a page that was loaded before the app reloaded are
 rejected; refresh and try again.
 
 ## Using the dashboard
@@ -104,6 +160,20 @@ artifacts appear at the top. Click the selected tab or a section heading to
 collapse it. The **Raw configuration (JSON)** section accepts the same editable
 settings, with the same validation. Keep the existing keys and structure when
 editing.
+
+## Migrating from the experimental core dashboard
+
+Import declarations from `domovoy.mixins.dashboard`, put `DashboardMixin`
+before `AppBase[Config]`, and rename the class declaration from `dashboard`
+to `dashboard_options`. Call `await super().finalize()` if you override
+`finalize()`. Keep the dashboard mixin first if other mixins read settings
+before calling `super().initialize()`.
+
+Remove the experimental `web_ui` section. Set `DOMOVOY_DASHBOARD_SETTINGS_FILE`
+to the existing overrides file and keep its volume mounted. Move the
+password and auth settings to the variables below. Publish the dashboard
+listener on container port 8082. The separate core GraphQL listener
+does not inherit dashboard authentication.
 
 ## Server configuration
 

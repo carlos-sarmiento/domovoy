@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING, Literal, cast
 
-from .declarations import DashboardConfig, validate_weekly_setpoints
+from .declarations import DashboardConfig, parse_cron, validate_weekly_setpoints
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from .declarations import WeeklySetpoint
 
 type SettingValue = str | int | bool | list[str] | list[WeeklySetpoint]
-type SettingKind = Literal["text", "integer", "boolean", "entity", "entities", "weekly_setpoints"]
+type SettingKind = Literal["text", "integer", "boolean", "entity", "entities", "cron", "weekly_setpoints"]
 
 _ENTITY_ID = re.compile(r"[a-z][a-z0-9_]*\.[a-z0-9_]+")
 _LOG = logging.getLogger(__name__)
@@ -98,6 +98,8 @@ def discover_settings(
                 kind = "boolean"
             elif isinstance(value, int):
                 kind = "integer"
+            elif options.cron and isinstance(value, str):
+                kind = "cron"
             elif isinstance(value, str):
                 kind = "entity" if options.domains else "text"
             elif isinstance(value, (list, tuple)) and options.domains and all(isinstance(item, str) for item in value):
@@ -127,6 +129,9 @@ def validate_value(field: Setting, value: object, entities: set[str] | None = No
                 value,
                 set(field.setpoint_entities) if field.setpoint_entities is not None else None,
             )
+        case "cron" if isinstance(value, str):
+            parse_cron(value)
+            return value
         case "text":
             if isinstance(value, str):
                 return value

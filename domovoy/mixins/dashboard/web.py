@@ -372,7 +372,7 @@ class DashboardServer:
             if field is None:
                 raise web.HTTPBadRequest(text="This setting is not editable.")
             try:
-                previous = validate_value(field, field.value)
+                previous = field.value
                 allowed = entities.copy()
                 if field.kind == "entity" and isinstance(previous, str):
                     allowed.add(previous)
@@ -406,7 +406,14 @@ class DashboardServer:
             except Exception as error:
                 self.settings.staged.pop(name, None)
                 # The restart callback is bound to the app's registration, so it still works from the old instance.
-                await app.meta.restart_app()
+                failed = self._apps.get(name)
+                try:
+                    await app.meta.restart_app()
+                except Exception as restart_error:
+                    raise ValueError("Rollback failed. Check the app logs before retrying.") from restart_error
+                restored = self._apps.get(name)
+                if restored is None or restored is failed or restored.meta.get_status() != AppStatus.RUNNING:
+                    raise ValueError("Rollback failed. Check the app logs before retrying.") from error
                 raise ValueError("The settings could not be applied. Previous settings were restored.") from error
             finally:
                 self.settings.staged.pop(name, None)

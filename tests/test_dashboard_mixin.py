@@ -27,6 +27,7 @@ from domovoy.mixins.dashboard import (
     DashboardServerConfig,
     WeeklySetpoint,
     set_dashboard_server,
+    setpoint_rule,
 )
 from domovoy.mixins.dashboard.settings import DashboardSettings, discover_settings
 from domovoy.plugins.hass.core import EntityState
@@ -169,10 +170,50 @@ class DashboardServerTests(IsolatedAsyncioTestCase):
             json={"schedule": [setpoint | {"targets": {"climate.other": 20}}]},
         )
         assert response.status == 400
+        for cron in ("0 9 32 * *", "0 7 1 * 1", "0 25 * * *", "0 7 * * 7", "", "0 7 * * 1"):
+            invalid = {"cron": cron, "temperature": 19}
+            response = await self.client.put(url, headers=headers, json={"schedule": [setpoint, invalid]})
+            assert response.status == 400
         self.save.assert_not_awaited()
-        response = await self.client.put(url, headers=headers, json={"schedule": [setpoint]})
+        for name in (123, "a" * 101, "two\nlines"):
+            response = await self.client.put(url, headers=headers, json={"schedule": [setpoint | {"name": name}]})
+            assert response.status == 400
+        for enabled in (0, "false", None):
+            response = await self.client.put(url, headers=headers, json={"schedule": [setpoint | {"enabled": enabled}]})
+            assert response.status == 400
+        rows = [
+            setpoint,
+            *(
+                {"name": f"Routine {cron}", "cron": cron, "targets": {"climate.room": 19}}
+                for cron in ("0 7 * * *", "30 8 * * 0,6", "15 9 31 * *")
+            ),
+        ]
+        rows[1]["enabled"] = False
+        rows[2]["enabled"] = True
+        response = await self.client.put(url, headers=headers, json={"schedule": rows})
         assert response.status == 200
-        self.save.assert_awaited_once_with(self.app, {"schedule": [setpoint]})
+        self.save.assert_awaited_once_with(self.app, {"schedule": rows})
+
+    async def test_shared_fields_persist_and_validate(self) -> None:
+        @dataclass(frozen=True)
+        class Routine(AppConfigBase):
+            name: str = field(default="Morning", metadata={"dashboard": DashboardConfig()})
+            enabled: bool = field(default=True, metadata={"dashboard": DashboardConfig()})
+            when: str = field(default="0 7 * * *", metadata={"dashboard": DashboardConfig(cron=True)})
+
+        defaults = Routine()
+        assert [item.kind for item in discover_settings(defaults)] == ["text", "boolean", "cron"]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            DashboardSettings(path).save("example", {"when": "30 8 * * 0,6", "enabled": False, "name": "Weekend"})
+            settings = DashboardSettings(path)
+            assert settings.apply("example", defaults) == Routine(name="Weekend", enabled=False, when="30 8 * * 0,6")
+            settings.staged["example"] = {"when": "0 30 * * *"}
+            with self.assertRaises(ValueError):  # noqa: PT027
+                settings.apply("example", defaults)
+        assert setpoint_rule({"cron": "30 8 * * 0,6"}) == ("08:30", None, (5, 6))
+        assert setpoint_rule({"weekday": 6, "time": "08:30"}) == ("08:30", None, (6,))
+        assert setpoint_rule({"cron": "0 7 31 * *"}) == ("07:00", 31, ())
 
     async def test_history_only_queries_configured_entities_and_artifacts(self) -> None:
         url = "/dashboard/api/apps/example/history"
@@ -292,6 +333,8 @@ class ApplySettingsTests(IsolatedAsyncioTestCase):
             self.server.unregister(self.app)
             if len(calls) == 1:
                 self.server.register(fake_app(status=AppStatus.FAILED))
+            else:
+                self.server.register(fake_app())
 
         self.restart.side_effect = restart
         with self.assertRaisesRegex(ValueError, "Previous settings were restored"):  # noqa: PT027
@@ -299,6 +342,17 @@ class ApplySettingsTests(IsolatedAsyncioTestCase):
 
         assert calls == [{"example": {"thermostat": "climate.bedroom"}}, {}]
         assert self.server.settings.overrides["example"] == {"thermostat": "climate.room"}
+
+    async def test_does_not_claim_recovery_when_both_restarts_fail(self) -> None:
+        async def restart() -> None:
+            self.server.register(fake_app(status=AppStatus.FAILED))
+
+        self.restart.side_effect = restart
+        with self.assertRaisesRegex(ValueError, "Rollback failed"):  # noqa: PT027
+            await self.server.apply_settings(self.app, {"thermostat": "climate.bedroom"})
+        assert self.restart.await_count == 2
+        assert not self.server.settings.staged
+        assert DashboardSettings(self.server.settings.path).overrides["example"] == {"thermostat": "climate.room"}
 
     async def test_rejects_saves_from_a_replaced_instance(self) -> None:
         self.server.register(fake_app())

@@ -10,6 +10,8 @@ from .declarations import (
     DashboardHistorySample,
     DashboardHistorySeries,
     WeeklySetpoint,
+    parse_cron,
+    setpoint_rule,
     validate_weekly_setpoints,
 )
 from .mixin import DashboardMixin
@@ -29,6 +31,8 @@ __all__ = [
     "DashboardServerConfig",
     "WeeklySetpoint",
     "get_dashboard_server",
+    "parse_cron",
     "set_dashboard_server",
+    "setpoint_rule",
     "validate_weekly_setpoints",
 ]
