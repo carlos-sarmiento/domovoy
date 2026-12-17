@@ -1,5 +1,10 @@
 local/**
 
+# Secrets / vault
+.vault_pass
+*.vault_pass
+vault.yml
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -163,7 +168,8 @@ cython_debug/
 
 # Project Specifics
 *.code-workspace
-apps
+# Only local automation apps, not the tracked domovoy.plugins.apps package.
+/apps
 typings
 all_services.json
 *config.yml
@@ -171,7 +177,17 @@ test_apps
 domovoy/plugins/hass/synthetic.pyi
 domovoy/plugins/hass/entities.pyi
 logs
-storage
+# Old hand-rolled app-local runtime storage dir (superseded by the self.storage
+# plugin). Anchored to the repo root so it no longer shadows the source packages
+# domovoy/core/services/storage/ and domovoy/plugins/storage/.
+/storage
 remote
 connect.sh
 server.py
+# Keep the tracked runtime module in Hatch wheels despite the local-server rule.
+!domovoy/core/services/webapi/mcp/server.py
+# The shell service's server module is real source, not the
+# deployment artifact the bare `server.py` rule above targets.
+!domovoy/core/services/shell/server.py
+.worktrees/
+.claude/

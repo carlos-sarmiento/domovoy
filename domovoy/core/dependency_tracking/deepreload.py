@@ -1,3 +1,5 @@
+# ruff: noqa
+
 # Taken from https://github.com/ipython/ipython/blob/main/IPython/lib/deepreload.py
 # BSD License is compatible with GPL3
 
@@ -34,6 +36,7 @@ import builtins as builtin_mod
 from contextlib import contextmanager
 import importlib
 import sys
+import threading
 
 from types import ModuleType
 from warnings import warn
@@ -44,6 +47,12 @@ from domovoy.core.logging import get_logger
 original_import = builtin_mod.__import__
 
 _logcore = get_logger(__name__)
+
+# reload() mutates process-wide state: it swaps builtins.__import__ and touches
+# the module-level found_now / only_reload / modules_reloading globals. Serialize
+# every reload() invocation so two callers can never overlap their swaps or
+# interleave their global-state mutations.
+_reload_lock = threading.RLock()
 
 
 @contextmanager
@@ -295,7 +304,10 @@ def deep_reload_hook(m):
         sys.modules[name] = m
         raise
     finally:
-        modules_reloading.clear()
+        # Remove only this module's marker instead of clearing the whole dict,
+        # so a nested reload of another module does not lose its in-progress
+        # marker when this one finishes.
+        modules_reloading.pop(name, None)
     return newm
 
 
@@ -326,12 +338,17 @@ def reload(
     global found_now
     global only_reload
 
-    only_reload = modules_to_reload
+    with _reload_lock:
+        only_reload = modules_to_reload
 
-    for i in exclude:
-        found_now[i] = 1
-    try:
-        with replace_import_hook(deep_import_hook):
-            return deep_reload_hook(module)
-    finally:
-        found_now = {}
+        for i in exclude:
+            found_now[i] = 1
+        try:
+            with replace_import_hook(deep_import_hook):
+                return deep_reload_hook(module)
+        finally:
+            # Reset all reload-scoped globals so a subsequent reload starts
+            # clean; previously only_reload leaked across invocations.
+            found_now = {}
+            only_reload = []
+            modules_reloading.clear()

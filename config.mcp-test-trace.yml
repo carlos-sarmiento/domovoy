@@ -1,0 +1,42 @@
+app_suffix: _apps
+app_path: ./tests/fixtures/torture_app
+install_pip_dependencies: false
+timezone: America/Chicago
+
+webapi:
+  port: 8765
+  address: 127.0.0.1
+  graphql:
+    enabled: false
+  webhooks:
+    enabled: false
+  mcp:
+    enabled: true
+    auth_token: mcp-test-token-1234
+    instance_name: mcp-trace-test
+    # Keep TRACE in the ring buffer so the file-vs-MCP parity test can compare
+    # the TRACE marker. Default is DEBUG which would silently drop TRACE.
+    log_level: trace
+    log_buffer_size: 50000
+
+# TRACE-level logging across every named logger we care about. Both stdout
+# (so the test driver can see startup) and a file handler (so the parity
+# test can compare on-disk vs MCP-returned content).
+logs:
+  _base:
+    handlers:
+      - StreamLoggingHandler:
+          log_level: trace
+          stream: "stdout"
+      - FileLoggingHandler:
+          log_level: trace
+          filename: /tmp/domovoy-logging-torture.log
+
+  _default:
+    handlers:
+      - StreamLoggingHandler:
+          log_level: trace
+          stream: "stdout"
+      - FileLoggingHandler:
+          log_level: trace
+          filename: /tmp/domovoy-logging-torture.log

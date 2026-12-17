@@ -18,7 +18,12 @@ class HassSyntheticDomain:
         self.__domain = domain
 
     def __getattr__(self, entity: str) -> EntityID:
-        entity = entity.removeprefix("_")
+        # Only strip the leading underscore when the stub generator
+        # added it to escape a digit-first entity name (e.g. "_3d_printer" →
+        # "3d_printer").  A genuine underscore-prefixed name must pass through
+        # unchanged so it resolves to the correct entity id.
+        if entity.startswith("_") and len(entity) > 1 and entity[1].isdigit():
+            entity = entity[1:]
         entity_id = f"{self.__domain}.{entity}"
 
         return get_type_for_domain(self.__domain)(entity_id)

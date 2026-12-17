@@ -1,0 +1,18 @@
+# gitleaks configuration: the default rules, plus an allowlist of files whose
+# matches have been checked by hand and are placeholders, not credentials
+# (YOUR_TOKEN, your-token, sk-1234567890, and a JWT header with no payload).
+# List a file here only after reviewing every match in it.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Reviewed placeholder tokens in docs, examples and tests"
+paths = [
+  '''(^|/)docs/source/examples/webhooks\.md$''',
+  '''(^|/)docs/source/getting-started/configuration\.md$''',
+  '''(^|/)docs/source/guides/web-api\.md$''',
+  '''(^|/)domovoy/cli_init\.py$''',
+  '''(^|/)skills/domovoy-cli/SKILL\.md$''',
+  '''(^|/)tests/test_cli_config\.py$''',
+]

@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import asyncio
 import datetime
 from collections.abc import Awaitable, Callable
-from typing import ParamSpec, TypeVar
+from enum import Enum
+from typing import TYPE_CHECKING, ParamSpec, TypeVar
 from warnings import deprecated
 
 import pytz
@@ -12,6 +15,10 @@ from domovoy.core.app_infra import AppWrapper
 from domovoy.core.configuration import get_main_config
 from domovoy.core.utils import as_float, as_int, get_callback_name
 from domovoy.plugins.plugins import AppPlugin
+
+if TYPE_CHECKING:
+    from domovoy.plugins.callbacks import CallbacksPlugin
+    from domovoy.plugins.callbacks.state_machine import StateMachine
 
 TFloat = TypeVar("TFloat", bound=float | None)
 TInt = TypeVar("TInt", bound=float | None)
@@ -31,13 +38,18 @@ class UtilsPlugin(AppPlugin):
         return as_int(val, default)  # type: ignore
 
     def parse_int_or_float(self, val: object) -> int | float | None:
-        as_int = self.parse_int(val)
-        if as_int is not None:
-            return as_int
+        # Check if the value is already a float *before* trying int(),
+        # because int(3.9) silently truncates to 3 -- the float branch would
+        # then be unreachable for actual float inputs.
+        if isinstance(val, float):
+            return val
+        int_result = self.parse_int(val)
+        if int_result is not None:
+            return int_result
 
-        as_float = self.parse_float(val)
-        if as_float is not None:
-            return as_float
+        float_result = self.parse_float(val)
+        if float_result is not None:
+            return float_result
 
         return None
 
@@ -47,13 +59,22 @@ class UtilsPlugin(AppPlugin):
         *args: P.args,
         **kwargs: P.kwargs,
     ) -> asyncio.Task[T]:
+        # Use get_running_loop() (correct inside async context) instead
+        # of the deprecated get_event_loop().  Keep a strong reference to the
+        # task in the running-tasks set so the GC cannot collect it mid-flight.
+        from domovoy.core.task_utils import _running_tasks  # noqa: PLC0415
+
         async def callback_wrapper() -> T:
             return await callback(*args, **kwargs)
 
-        return asyncio.get_event_loop().create_task(
+        task: asyncio.Task[T] = asyncio.get_running_loop().create_task(
             callback_wrapper(),
             name=get_callback_name(callback),
         )
+        # Hold a strong reference so the task survives until completion.
+        _running_tasks.add(task)  # type: ignore[arg-type]
+        task.add_done_callback(_running_tasks.discard)  # type: ignore[arg-type]
+        return task
 
     def run_in_executor(
         self,
@@ -64,7 +85,8 @@ class UtilsPlugin(AppPlugin):
         def callback_wrapper() -> T:
             return callback(*args, **kwargs)
 
-        return asyncio.get_event_loop().run_in_executor(None, callback_wrapper)
+        # Use get_running_loop() instead of deprecated get_event_loop().
+        return asyncio.get_running_loop().run_in_executor(None, callback_wrapper)
 
     @deprecated("use time plugin")
     async def sleep_for(self, interval: Interval) -> None:
@@ -73,6 +95,36 @@ class UtilsPlugin(AppPlugin):
     @deprecated("use time plugin")
     def parse_date(self, string: str) -> datetime.datetime:
         return parse(string)
+
+    async def state_machine[TState: Enum](
+        self,
+        state_type: type[TState],
+        *,
+        initial: TState,
+        transitions: dict[TState, list[TState]],
+        mirror_to_servent: str | None = None,
+    ) -> StateMachine[TState]:
+        """Create a :class:`~domovoy.plugins.callbacks.state_machine.StateMachine`.
+
+        Convenience alias for ``self.callbacks.state_machine(...)``.  Both paths
+        produce an identical result; use whichever reads more naturally in your
+        app.
+
+        Timers are owned by the app's callbacks plugin and are cancelled
+        automatically on termination or reload.  See
+        :meth:`~domovoy.plugins.callbacks.CallbacksPlugin.state_machine` for
+        full parameter documentation.
+        """
+        callbacks: CallbacksPlugin = self._wrapper.get_pluginx(
+            # Import is deferred to avoid a circular import between utils and callbacks.
+            __import__("domovoy.plugins.callbacks", fromlist=["CallbacksPlugin"]).CallbacksPlugin,
+        )
+        return await callbacks.state_machine(
+            state_type,
+            initial=initial,
+            transitions=transitions,
+            mirror_to_servent=mirror_to_servent,
+        )
 
     @deprecated("use time plugin")
     def timedelta_from_now(

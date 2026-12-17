@@ -2,6 +2,7 @@ import functools
 from collections.abc import Callable
 from datetime import datetime
 from enum import StrEnum
+from typing import TypeVar
 
 from domovoy.core.configuration import MainConfig, get_main_config
 
@@ -14,14 +15,14 @@ def get_datetime_now_with_config_timezone() -> datetime:
 def as_float(x: str, default: float | None = None) -> float | None:
     try:
         return float(x)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return default
 
 
 def as_int(x: str, default: int | None = None) -> int | None:
     try:
         return int(x)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return default
 
 
@@ -30,7 +31,7 @@ def is_datetime_aware(dt: datetime) -> bool:
 
 
 def parse_state(state: str) -> int | float | str:
-    int_val = as_float(state)
+    int_val = as_int(state)
     if int_val is not None:
         return int_val
 
@@ -41,7 +42,10 @@ def parse_state(state: str) -> int | float | str:
     return state
 
 
-def strip_none_and_enums_from_containers[T](data: T) -> T:
+T = TypeVar("T")
+
+
+def strip_none_and_enums_from_containers(data: T) -> T:
     if isinstance(data, dict):
         return {k: strip_none_and_enums_from_containers(v) for k, v in data.items() if k is not None and v is not None}  # type: ignore[return-value]
 

@@ -1,8 +1,10 @@
 import datetime
+import keyword
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from domovoy.applications.types import Retry
 from domovoy.core.configuration import get_main_config
 from domovoy.plugins.hass.domains import get_typestr_for_domain
 from domovoy.plugins.hass.parsing import encode_message
@@ -33,12 +35,16 @@ class HassSyntheticServiceCall:
                 service_definitions = await self.__hass._get_cached_service_definitions(reset=True)  # noqa: SLF001
 
             throw_on_error: bool = kwargs.pop("domovoy_throw_on_error", False)  # type: ignore
+            # `retry` is a reserved kwarg (like return_response /
+            # throw_on_error) so typed stubs get retry support for free.
+            retry: Retry | None = kwargs.pop("retry", None)  # type: ignore
 
             if full_name in service_definitions and service_definitions[full_name].has_response:
                 response: dict[str, Any] = await self.__hass.call_service(
                     full_name,
                     return_response=True,
                     throw_on_error=throw_on_error,
+                    retry=retry,
                     **kwargs,
                 )  # type: ignore
                 return response["response"]
@@ -47,6 +53,7 @@ class HassSyntheticServiceCall:
                 full_name,
                 return_response=False,
                 throw_on_error=throw_on_error,
+                retry=retry,
                 **kwargs,
             )
 
@@ -126,10 +133,12 @@ def generate_stub_file_for_synthetic_services(
         return "".join(x.capitalize() for x in snake_str.lower().split("_"))
 
     def __clean_function_name(name: str, domain: str) -> str:
-        if name == "import":
-            return f"import_{domain}"
-
-        return re.sub(r"[^a-zA-Z0-9]+", "_", name)
+        # Sanitise non-identifier chars first, then escape all Python
+        # keywords — not just "import" — to produce a valid stub file.
+        clean = re.sub(r"[^a-zA-Z0-9]+", "_", name)
+        if keyword.iskeyword(clean):
+            return f"{clean}_{domain}"
+        return clean
 
     domain_to_class: dict[str, str] = {}
 
@@ -173,8 +182,20 @@ def generate_stub_file_for_synthetic_services(
 
                 arguments: dict[str, str] = {}
 
-                if "target" in details and "entity" in details["target"]:
-                    arguments["entity_id"] = __generate_type_for_target(details["target"]["entity"])
+                if "target" in details:
+                    target_schema = details["target"]
+                    if "entity" in target_schema:
+                        arguments["entity_id"] = __generate_type_for_target(target_schema["entity"])
+                    # Emit area/floor/device/label target selectors when
+                    # the service schema advertises them. HA expands them server-side.
+                    if "area" in target_schema:
+                        arguments["area_id"] = "str | Sequence[str] | None = None"
+                    if "floor" in target_schema:
+                        arguments["floor_id"] = "str | Sequence[str] | None = None"
+                    if "device" in target_schema:
+                        arguments["device_id"] = "str | Sequence[str] | None = None"
+                    if "label" in target_schema:
+                        arguments["label_id"] = "str | Sequence[str] | None = None"
 
                 if "fields" in details:
                     for field, field_params in details["fields"].items():
@@ -223,8 +244,9 @@ def generate_stub_file_for_synthetic_services(
                         )
 
                 for arg, typing in sorted(arguments.items()):
-                    if arg == "in":
-                        arg = "in_"  # noqa: PLW2901
+                    # Sanitise all Python keywords as argument names, not just "in".
+                    if keyword.iskeyword(arg):
+                        arg = f"{arg}_"  # noqa: PLW2901
                     args += f"{arg}: {typing}, "
 
                 if len(args) > 0:

@@ -1,277 +1,208 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Domovoy is an async-first Python automation framework for Home Assistant (HA):
+apps are typed Python classes instead of YAML/Node-RED. HA is optional — without
+`hass_url`/`hass_access_token` it runs standalone (webhooks, MQTT, HTTP, etc.).
 
-## Project Overview
+## Where to look
 
-Domovoy is a Python-based automation framework for Home Assistant, built from the ground up with async/await throughout. It allows users to write home automations in pure Python instead of YAML, Node Red, or n8n.
+- Start with [openwiki/quickstart.md](openwiki/quickstart.md), then the linked
+  architecture, workflow, operations, and testing notes.
+- Per-feature user docs: `docs/source/guides/<topic>.md` (plugin quick reference
+  in `guides/index.md`); config reference:
+  `docs/source/getting-started/configuration.md`; API: `docs/source/api/`.
+- Source-to-test map: `openwiki/testing-and-change-guide.md`.
+- Agent playbooks: `skills/` (new app, add callback/mixin, CLI, debug, review).
+- Document new features in `docs/source/guides/`, not here. Add only
+  non-obvious invariants to "Change hazards" below.
 
-Key distinguishing features:
-
-- **ServEnts Integration**: Creates Home Assistant devices and entities directly from Python code
-- **Type Safety**: Full typing support including type-checking for Home Assistant entities and services
-- **Hot Reload**: Automatic file watching and module reloading during development
-- **Plugin Architecture**: Apps access functionality through plugins (hass, callbacks, servents, servents_v2, log, utils, time, meta)
-
-## Development Commands
-
-### Running the Application
-
-```bash
-# Install dependencies
-uv sync
-
-# Run locally with default config
-python domovoy/cli.py --config config.yml
-
-# Run with custom config
-python domovoy/cli.py --config /path/to/config.yml
-
-# Run in Docker
-docker build -t domovoy .
-docker run -v /path/to/config:/config domovoy
-```
-
-### Linting and Type Checking
+## Development commands
 
 ```bash
-# Run ruff linter
-uv run ruff check .
-
-# Run ruff formatter
-uv run ruff format .
-
-# Run pyright type checker
-uv run pyright
+uv sync                    # install
+uv run pytest -q           # tests
+uv run ruff check .        # lint
+uv run ruff format .       # format
+uv run pyright             # type check
+uv sync --group docs && uv run --group docs sphinx-build -b html docs/source docs/build/html
+scripts/dev.sh             # sandbox config + hello app (idempotent)
 ```
 
-### Documentation
+CLI (`domovoy/cli.py` wires argparse; logic lives in `cli_*.py` / `core/`):
 
-```bash
-# Install docs dependencies
-uv sync --group docs
+| Command                                                            | Purpose                                         | Implementation                         |
+| ------------------------------------------------------------------ | ----------------------------------------------- | -------------------------------------- |
+| `run -c config.yml [--dry-run]`                                    | Start engine; dry-run skips writes, keeps reads | `domovoy/app.py`, `core/engine/`       |
+| `run-app FILE [--hass-url/--hass-token]`                           | Run one app file with a synthesized config      | `cli.py`                               |
+| `init [dir] [--defaults]`                                          | Scaffold a project                              | `cli_init.py`                          |
+| `new-app NAME [--template ...\|--from-example X]`                  | Scaffold an app                                 | `cli_new_app.py`                       |
+| `stubs [--out]`                                                    | Generate entity/service `.pyi` stubs from HA    | `cli_stubs.py`, `plugins/hass/typing/` |
+| `validate`                                                         | Offline config + app import check               | `core/validate.py`, `core/collect.py`  |
+| `doctor`                                                           | `validate` + live connectivity checks           | `core/doctor.py`                       |
+| `check`                                                            | `validate` then `doctor`                        | `_handle_check` in `cli.py`            |
+| `shell`                                                            | REPL attached to a running engine (UNIX socket) | `core/services/shell/`, `shell_client` |
+| `status`, `logs [-f]`, `restart`, `reload`, `callbacks`, `explain` | Ops clients for a running instance's web API    | `cli_ops.py`                           |
+| `secrets generate-key\|encrypt\|decrypt\|edit`                     | Encrypted vault management                      | `cli_secrets.py`                       |
+| `backup`, `restore`                                                | Config/secrets/DB archive with manifest         | `cli_backup.py`                        |
 
-# Build HTML documentation
-uv run --group docs sphinx-build -b html docs/source docs/build/html
+`validate`/`doctor`/`check`/`status` exit 1 on failure; most support `--json`.
 
-# View documentation locally
-python -m http.server -d docs/build/html 8000
-```
-
-### Configuration
-
-The `config.yml` file requires:
-
-- `app_suffix`: Suffix for app files (default: `_apps`)
-- `hass_access_token`: Home Assistant long-lived access token
-- `hass_url`: WebSocket URL to Home Assistant instance
-- `app_path`: Path to directory containing app files
-- `timezone`: Timezone for scheduling operations
-- `install_pip_dependencies`: Whether to auto-install requirements from app files
+Live-server scripts: `scripts/mcp_smoke_test.py` (run engine with
+`config.mcp-test.yml`, port 8765) and `scripts/mcp_logs_parity_test.py` (with
+`config.mcp-test-trace.yml`).
 
 ## Architecture
 
-### Core Engine Flow
+- `AppEngine` (`domovoy/core/engine/engine.py`) owns app lifecycle and all
+  engine services: `HassCore`, `CallbackRegister`, `EventListener`, web API,
+  `HttpCore`, `MqttCore`, `NotifyCore`, `StorageCore`, secrets vault, watchdog,
+  history persistence, shell.
+- App lifecycle (`core/app_infra.py`): CREATED → INITIALIZING → RUNNING →
+  FINALIZING → TERMINATED, or FAILED if `initialize()` raises.
+- Hot reload: `core/dependency_tracking/` watches `app_path`, tracks imports
+  (importlab), deep-reloads modules, and restarts affected apps.
+- Web API (`core/services/webapi/`, aiohttp, default `127.0.0.1:8081`):
+  GraphQL, webhooks `/apps/{app}/{path}`, MCP `/mcp`, SSE `/logs/stream`,
+  dashboard `/`, `/healthz`, `/metrics`. Each part toggles independently.
+- Apps subclass `AppBase[TConfig]` (`TConfig` is a `@dataclass` of
+  `AppConfigBase`), implement `initialize()`/`finalize()`, and call
+  `register_app(app_class=..., app_name=..., config=...)` from a
+  `*{app_suffix}.py` file (default `_apps.py`).
+- Plugins injected per app (`domovoy/plugins/<name>/`): `hass`, `callbacks`,
+  `servents`, `http`, `notify`, `llm`, `mqtt`, `storage`, `tasks`, `apps`,
+  `conditions`, `meta`, `log`, `utils`, `time`. Decorator API:
+  `domovoy/applications/decorators.py`. Reusable apps: `domovoy/library/`.
+  Recipes: `domovoy/recipes/`, `domovoy/integrations/`.
+- Entity IDs are typed objects (`self.hass.entities.light.x`), not strings.
+  Callbacks use flexible signatures: declare only the parameters you need.
+- Testing harness: `domovoy/testing/` (`TestHarness` with fake HA, fake clock,
+  service-call assertions).
 
-1. **App Engine** (`domovoy/core/engine/engine.py`): Central orchestrator
-   - Manages app lifecycle (registration, initialization, termination)
-   - Maintains app registry and tracks app status
-   - Coordinates with all services (HassCore, CallbackRegister, EventListener, WebApi)
+## Code style
 
-2. **Dependency Tracker** (`domovoy/core/dependency_tracking/`): Hot-reload system
-   - Watches app directory for file changes
-   - Tracks module dependencies using importlab
-   - Triggers app reloads when dependencies change
-   - Uses deep reload to properly unload and reload modules
+- ruff (rules in `pyproject.toml`), pyright, Python >=3.14.2, 120-char lines.
+- Docstrings not required (D100–D107 ignored).
+- Add dependencies to `pyproject.toml` `dependencies`.
+- Examples: `examples/*_apps.py` is the source of truth. Docs include them via
+  MyST `literalinclude`; `pyproject.toml` maps them into
+  `domovoy/example_gallery/` for wheels; `tests/test_examples.py` validates them.
 
-3. **App Lifecycle States** (`domovoy/core/app_infra.py`):
-   - CREATED → INITIALIZING → RUNNING → FINALIZING → TERMINATED
-   - FAILED state if initialization throws
+## Change hazards
 
-### App Structure
+These invariants are not obvious from a single file. Preserve them.
 
-Apps inherit from `AppBase[TConfig]` where TConfig is a config class inheriting from `AppConfigBase`:
+### Apps and callbacks
 
-```python
-@dataclass
-class MyAppConfig(AppConfigBase):
-    some_param: str
+- Every callback runs through `AppWrapper.instrument_app_callback` (RUNNING
+  guard, stats, invocation history). New listener kinds must register through
+  `CallbackRegister` and a `*CallbackRegistration` on `AppWrapper` (see the
+  MQTT path) so cancel, reload cleanup, GraphQL, MCP, `explain`, and metrics
+  work without special cases.
+- Filtered, rate-suppressed, or `when=`-guarded skips do not increment
+  `times_called`; they record a `skipped_filtered` history entry.
+- The scheduler runs with `misfire_grace_time=None` and never passes
+  `next_run_time=None` to `add_job` (that adds the job paused). APScheduler's
+  own logger is muted, so scheduler-side skips must be surfaced through
+  `scheduler_event_logger`.
+- `core/collect.py` collect-only mode makes `register_app()` record instead of
+  scheduling. `validate`, the testing harness, and dry-run depend on it.
+- Dry-run suppresses all writes (service calls, events, ServEnt updates, HTTP,
+  notify, MQTT publish) but keeps reads and subscriptions.
+- Apps must not call `asyncio.create_task()`; use `self.tasks` (auto-cancelled
+  on termination). `initialize()` must be idempotent (reloads re-run it).
 
+### Engine lifecycle
 
-class MyApp(AppBase[MyAppConfig]):
-    async def initialize(self):
-        # Setup listeners, create entities, etc.
-        pass
+- `__terminate_app_unlocked` (shared by FAILED and TERMINATED) marks the app's
+  ServEnt entities unavailable before `__clear_app_instance`. It uses the
+  engine's own `HassCore`, skips opted-out entities, and swallows HA errors.
+  Engine shutdown passes `mark_entities_unavailable=False`.
+- Hot reload: `DependencyTracker.process_file_changed` captures app statuses
+  before termination to detect RUNNING → FAILED regressions. Reload-on-demand
+  (GraphQL, MCP, CLI) must use the same cascade. `restart_app` re-runs
+  `initialize()` only; `reload` re-imports modules. `register_app()` during an
+  import only schedules the start (`schedule_app_registration`); the cascade
+  awaits `wait_for_pending_registrations` before reading post-reload statuses.
+- Watchdog (`core/watchdog.py`): `record_reload_event` calls
+  `on_reload_event`, `__reload_app` calls `on_manual_restart`, and a
+  `restart_in_progress` guard stops the FAILED hook from double counting the
+  watchdog's own restart. Backoff resets only after `stability_window_seconds`.
+  `domovoy_health` is always excluded.
+- Loop monitor (`core/loop_monitor.py`): the watcher thread only
+  reads frames; it must not log or call app code, since log handlers belong to
+  the loop thread. Reports run on the loop from the heartbeat. Stalls are
+  attributed only when every sample agrees, so a busy loop is never blamed on
+  one app.
+- Failure notifications and the error digest are HA-down tolerant and never
+  raise. Config key `notifications` is app-failure alerts;
+  `notify` is the push-channel plugin.
 
-    async def finalize(self):
-        # Cleanup (called on app termination)
-        pass
-```
+### Web API
 
-Apps must be registered in files ending with the configured `app_suffix` (default: `_apps.py`):
+- The dashboard route is registered last in `build_webapi_application`. `/`,
+  `/static/*`, `/healthz`, `/metrics` and `/.well-known/openapi.json` are
+  unauthenticated and must never expose sensitive data; dashboard data flows
+  only through `/graphql`. Every new API route needs an entry in
+  `webapi/openapi.py` `OPERATIONS` (`tests/test_webapi_openapi.py`).
+- Webhook request order in `CallbackRegister.invoke_webhook`: method (405) →
+  `max_body_bytes` (413) → auth (401/403) → rate limit (429) → content-type
+  and body parse (415) → callback. Raw body bytes are read once (HMAC uses
+  them); comparisons use `hmac.compare_digest`; secrets never appear in
+  responses or logs.
+- Per-webhook auth replaces global bearer auth via `path_bypass` →
+  `webhook_has_own_auth`; it is not layered. `bind_secret_refs` does not bind
+  webhook auth policies; they resolve their `SecretRef` directly.
+- MCP tools are defined in `webapi/mcp/server.py` (`_tools_for`) and
+  implemented in `tools.py`. Mutating tools require `confirm: true`;
+  `fire_event` is hidden unless `enable_fire_event`; `tail_logs` is
+  intentionally not exposed.
+- `RingBufferHandler` level stays `DEBUG`; level filtering happens in
+  `get_entries()`/MCP `get_logs` (a level clamp once dropped TRACE). The SSE
+  log stream reuses `subscribe()`/`unsubscribe()`; do not add a second path.
 
-```python
-from domovoy.applications.registration import register_app
+### Engine services
 
-register_app(
-    app_class=MyApp,
-    app_name="unique_app_name",
-    config=MyAppConfig(some_param="value"),
-)
-```
+- `HttpCore`: one shared lazily-created session closed once on shutdown;
+  bodies read fully; retry only connection errors, timeouts, 429, and 5xx.
+- `HassCore`: registry snapshots refresh single-flight per registry (HA fires
+  one `*_registry_updated` per entry; a fetch per event got Domovoy dropped
+  for not keeping up). The HA-up wait aborts when the socket dies so the
+  queued reconnect is not stuck behind the connection lock.
+- `MqttCore`: one connection; the subscription registry lives in the core and
+  is replayed on every reconnect. `publish()` is never buffered; it raises
+  `DomovoyMqttNotConnectedError` while down. Typed parse failures are logged
+  and dropped.
+- `StorageCore`: stdlib `sqlite3` on a single-worker executor (serializes
+  writes), WAL mode. `SecretRef` values are refused. Add tables with
+  `CREATE TABLE IF NOT EXISTS` in `__create_schema` and bump the schema version.
+- History persistence (`core/services/history/`): write-behind. Record sites
+  only enqueue; SQLite errors are swallowed; reached through the module
+  singleton `get_history_persistence`.
+- Notify: `NotifyError` never carries credentials; the Telegram token is
+  redacted from wrapped HTTP errors.
+- Secrets: `SecretRef.value` resolves lazily on every access so vault hot
+  reload propagates; vault failures never block app startup.
 
-### Plugin System
+### ServEnts (cross-repo contract with the HA custom component)
 
-Each app instance receives plugin instances injected during construction:
+- New wire fields are sent only when non-default (`restore_state: false`,
+  non-empty `previous_servent_ids`, `available`) so older components ignore
+  them through `extra=ALLOW_EXTRA`.
+- `_prefix_servent_id` prefixes both `servent_id` and `previous_servent_ids`;
+  keep one helper so the rules cannot drift.
+- `set_to()`/`report()`/`set_available()` restore availability;
+  `set_attributes()`/`set_unavailable()` do not.
+- Controllable entities (light, cover, fan, climate, lock, valve, siren) share
+  one `servent.entity_command` event filtered by `servent_id`; `report()`
+  writes a dict state through `servents.update_state`. Their config dataclasses
+  are slated to move into `servents-data-model`.
+- `create_sensor` validates unit/device class (`plugins/servents/sensor_units.py`)
+  before calling the service; unknown device classes pass through.
+- Declarative descriptors are collected in `AppBaseWithoutConfig.__init_subclass__`
+  (no metaclass, to avoid `Generic` conflicts) and created concurrently in
+  `AppEngine.__initialize_app` after INITIALIZING and before `initialize()`.
 
-- **hass**: Home Assistant integration
-  - `get_state(entity_id)`: Get entity state
-  - `call_service(service_name, **kwargs)`: Call HA services
-  - `listen_trigger(trigger, callback)`: Subscribe to HA triggers
-  - `wait_for_state_to_be(entity_id, states, duration, timeout)`: Async wait for state
-  - `services`: Auto-generated service call stubs from HA API
+### Tests
 
-- **callbacks**: Scheduling and event listening
-  - `listen_event(events, callback)`: Listen to HA events
-  - `listen_state(entity_id, callback, immediate, oneshot)`: Listen to state changes
-  - `listen_attribute(entity_id, attribute, callback)`: Listen to attribute changes
-  - `run_at(callback, datetime)`: Schedule for specific time
-  - `run_in(interval, callback)`: Schedule after interval
-  - `run_daily(callback, time)`: Daily scheduling
-  - `run_every(interval, callback, start)`: Recurring scheduling
-  - `run_daily_on_sun_event(callback, sun_event, delta)`: Schedule based on sunrise/sunset
-
-- **servents_v2**: Create and manage Home Assistant entities from Python
-  - `create_sensor(servent_id, name, **config)`: Create sensor entity
-  - `create_binary_sensor(servent_id, name, **config)`: Create binary sensor
-  - `create_switch(servent_id, name, **config)`: Create switch entity
-  - `create_button(servent_id, name, **config)`: Create button entity
-  - `create_number(servent_id, name, mode, **config)`: Create number entity
-  - `create_select(servent_id, name, options, **config)`: Create select entity
-  - `listen_button_press(callback, button_name, event_name_to_fire)`: Create button with callback
-  - Returns entity objects with methods like `set_state()`, `get_entity_id()`
-
-- **servents**: Legacy V1 API (deprecated, use servents_v2)
-
-- **log**: Logger instance scoped to the app with trace/debug/info/warning/error methods
-
-- **meta**: App metadata and control
-  - `get_app_name()`: Get app's unique name
-  - `restart_app()`: Programmatically restart the app
-
-- **utils**: Utility functions
-
-- **time**: Time-related utilities
-
-### Entity IDs and Type Safety
-
-Entity IDs are typed objects, not strings:
-
-```python
-from domovoy.plugins.hass.entity_id import EntityID
-from domovoy.plugins.hass.domains import Light, Switch
-
-# Get typed entity instance
-light = self.hass.entities.light.living_room
-state = self.hass.get_state(light)  # Returns typed state
-
-# Service calls are also typed
-await self.hass.services.light.turn_on(entity_id=light, brightness=255)
-```
-
-The type system is generated from the actual Home Assistant instance via synthetic stub files.
-
-### Callback Signatures
-
-Callbacks have flexible signatures - only include parameters you need:
-
-```python
-# State callback - include only what you use
-async def on_state(entity_id, new):
-    pass
-
-
-async def on_state_full(entity_id, attribute, old, new):
-    pass
-
-
-# Event callback
-async def on_event(event_name, data):
-    pass
-
-
-async def on_event_minimal():
-    pass
-```
-
-### Configuration and Logging
-
-Logging configuration is hierarchical in `config.yml`:
-
-- `_base`: Default for all loggers
-- `_default`: Default for apps
-- Custom per-app configs by app name or filename
-
-Available log handlers:
-
-- `StreamLoggingHandler`: Console output (stdout/stderr)
-- `FileLoggingHandler`: File output
-- `OpenObserveLoggingHandler`: Remote logging service
-
-## Code Style
-
-This project uses:
-
-- **ruff** for linting with comprehensive rule set (see pyproject.toml)
-- **pyright** for type checking (Python 3.13+)
-- Line length: 120 characters
-- Requires Python >=3.13.2
-
-Notable ignored ruff rules:
-
-- Documentation rules (D100-D107) - docstrings not required
-- Many complexity rules (PLR*) - allowed for domain logic
-- Type annotation placement (TCH*) - types stay in runtime
-
-When adding dependencies, add to `pyproject.toml` dependencies array.
-
-## Important Implementation Details
-
-### App Registration Validation
-
-- Apps MUST be registered from files ending in `{app_suffix}.py` (e.g., `_apps.py`)
-- App names must be unique across all running apps
-- If an app with the same name is already running, registration is rejected
-
-### Hot Reload Behavior
-
-- File changes trigger automatic app reloads
-- Reload process: terminate app → reload modules → start app
-- Apps should be idempotent in `initialize()` since they may reload multiple times
-- Use `finalize()` to clean up resources that shouldn't leak across reloads
-
-### Async Context
-
-- All app code runs in async context
-- Callbacks can be sync or async - framework handles both
-- Use `await` for all I/O operations (HA service calls, delays, etc.)
-- Don't use `asyncio.create_task()` directly - let the framework manage tasks
-
-### Entity State Caching
-
-- HassCore maintains a local cache of all entity states
-- Cache is updated via WebSocket events from Home Assistant
-- Use `warn_if_entity_doesnt_exists()` during development to catch typos
-
-### ServEnts Entity Creation
-
-- Entity creation is async and takes time for HA to process
-- Use `wait_for_creation=True` (default) to wait for entity to appear
-- Entity IDs are auto-prefixed with app name unless marked as global
-- Created entities persist in HA until manually deleted
-
-### Error Handling
-
-- Exceptions in `initialize()` mark app as FAILED
-- Exceptions in callbacks are logged but don't crash the app
-- App engine isolates apps - one app crashing doesn't affect others
+- High-signal checks for recent work: `tests/test_examples.py`,
+  `tests/test_new_app.py`, `tests/test_testing_harness.py`.

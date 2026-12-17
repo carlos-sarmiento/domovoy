@@ -1,0 +1,47 @@
+# Virtual environment and build cache
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# Secrets and configuration
+.vault_pass
+vault.yml
+secrets.yml
+config.yml
+config.*.yml
+.env
+.env.local
+
+# Logs
+*.log
+logs/
+
+# Documentation and build artifacts
+docs/build/
+
+# Storage and test artifacts
+storage/
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# IDE and development tools
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# CI/CD
+.github/

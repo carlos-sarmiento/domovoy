@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Domovoy</title>
+  <!--
+    Single-page operational dashboard.
+
+    Frontend: htmx is vendored (served from /static/htmx.min.js, no CDN, no npm,
+    no build step). This backend is a JSON GraphQL API, so the data-fetching and
+    mutating logic below is plain fetch() rather than htmx HTML-over-the-wire;
+    htmx is loaded per the design constraint and available for progressive
+    enhancement. API traffic rides /graphql with an Authorization: Bearer token
+    pulled from localStorage only when the browser has one stored.
+  -->
+  <script src="/static/htmx.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #14161a;
+      --panel: #1c1f26;
+      --panel-2: #232733;
+      --border: #2c313c;
+      --text: #d7dbe2;
+      --muted: #8b93a1;
+      --accent: #5a9bf6;
+      --ok: #4caf6a;
+      --warn: #d8a13a;
+      --err: #e0524a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      flex-wrap: wrap;
+    }
+    header h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .5px; }
+    header .spacer { flex: 1 1 auto; }
+    .pill {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .pill.ok { color: var(--ok); border-color: var(--ok); }
+    .pill.degraded { color: var(--warn); border-color: var(--warn); }
+    button {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.danger:hover { border-color: var(--err); color: var(--err); }
+    button:disabled { opacity: .5; cursor: default; }
+    main { padding: 16px; display: grid; gap: 16px; max-width: 1200px; margin: 0 auto; }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    section > h2 {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      color: var(--muted);
+      margin: 0;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    section > h2 .spacer { flex: 1 1 auto; }
+    .body { padding: 12px 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; }
+    tr:last-child td { border-bottom: none; }
+    .status { font-weight: 600; }
+    .status.running { color: var(--ok); }
+    .status.failed { color: var(--err); }
+    .status.other { color: var(--warn); }
+    .registration {
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      font-size: 11px; font-weight: 650; letter-spacing: .15px;
+      border: 1px solid currentColor; border-radius: 999px; padding: 2px 7px;
+    }
+    .registration::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .registration.registered { color: var(--ok); }
+    .registration.attention { color: var(--warn); }
+    .registration.missing { color: var(--err); }
+    .entity-summary { font-variant-numeric: tabular-nums; }
+    .entity-summary.ok { color: var(--ok); }
+    .entity-summary.attention { color: var(--warn); }
+    .entity-summary.missing { color: var(--err); }
+    .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
+    .muted { color: var(--muted); }
+    .expand-row td { background: var(--panel-2); }
+    .expander { cursor: pointer; user-select: none; }
+    .expander::before { content: "\25B8"; display: inline-block; width: 1em; color: var(--muted); }
+    .expander.open::before { content: "\25BE"; }
+    .logline { font-family: ui-monospace, Menlo, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+    .loglevel { display: inline-block; width: 62px; font-weight: 600; }
+    .loglevel.ERROR, .loglevel.CRITICAL { color: var(--err); }
+    .loglevel.WARNING { color: var(--warn); }
+    .loglevel.INFO { color: var(--ok); }
+    .loglevel.DEBUG, .loglevel.TRACE { color: var(--muted); }
+    .log-pane { max-height: 380px; overflow: auto; background: var(--bg); border-radius: 6px; padding: 8px; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    select, input {
+      font: inherit; color: var(--text); background: var(--panel-2);
+      border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px;
+    }
+    .toast {
+      position: fixed; bottom: 16px; right: 16px; z-index: 20;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast > div {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 12px; max-width: 360px;
+    }
+    .toast > div.err { border-color: var(--err); }
+    .toast > div.ok { border-color: var(--ok); }
+    #token-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 30;
+      display: none; align-items: center; justify-content: center;
+    }
+    #token-overlay.show { display: flex; }
+    #token-overlay .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 20px; width: 360px; max-width: 90vw;
+    }
+    #token-overlay input { width: 100%; margin: 10px 0; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } main { padding: 10px; } }
+    .kv { display: flex; gap: 6px; }
+    .kv .k { color: var(--muted); }
+    .empty { color: var(--muted); padding: 8px; font-style: italic; }
+    .detail-group + .detail-group { margin-top: 16px; }
+    .detail-heading {
+      display: flex; align-items: baseline; gap: 8px; margin: 0 0 7px;
+      color: var(--text); font-size: 12px; text-transform: uppercase; letter-spacing: .55px;
+    }
+    .detail-heading .count { color: var(--muted); font-weight: 400; text-transform: none; letter-spacing: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DOMOVOY</h1>
+    <span id="health-pill" class="pill">connecting…</span>
+    <span id="uptime-pill" class="pill"></span>
+    <span id="version-pill" class="pill"></span>
+    <span class="spacer"></span>
+    <label class="muted" style="font-size:12px;">auto-refresh
+      <input type="checkbox" id="autorefresh" checked />
+    </label>
+    <button id="refresh-btn">Refresh</button>
+    <button id="shutdown-btn" class="danger">Shutdown engine</button>
+    <button id="token-btn" title="Set or clear GraphQL bearer token">Token</button>
+  </header>
+
+  <main>
+    <section>
+      <h2>Apps <span class="spacer"></span><span id="apps-count" class="muted"></span></h2>
+      <div class="body">
+        <table id="apps-table">
+          <thead>
+            <tr><th></th><th>Name</th><th>Status</th><th>Class</th><th>File</th><th>Callbacks</th><th>ServEnts</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="apps-body"><tr><td colspan="8" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid2">
+      <section>
+        <h2>Recent reloads</h2>
+        <div class="body"><div id="reloads-body"><div class="empty">Loading…</div></div></div>
+      </section>
+      <section>
+        <h2>Engine</h2>
+        <div class="body"><div id="engine-body"><div class="empty">Loading…</div></div></div>
+      </section>
+    </div>
+
+    <section>
+      <h2>Logs
+        <span class="controls">
+          <select id="log-level">
+            <option value="">all levels</option>
+            <option value="TRACE">TRACE+</option>
+            <option value="DEBUG">DEBUG+</option>
+            <option value="INFO">INFO+</option>
+            <option value="WARNING">WARNING+</option>
+            <option value="ERROR">ERROR+</option>
+          </select>
+          <input type="text" id="log-app" placeholder="app filter" size="14" />
+          <input type="number" id="log-limit" value="100" min="1" max="1000" size="5" style="width:74px" />
+        </span>
+        <span class="spacer"></span>
+      </h2>
+      <div class="body"><div id="log-pane" class="log-pane"><div class="empty">Loading…</div></div></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <div id="token-overlay">
+    <div class="card">
+      <strong>GraphQL access token</strong>
+      <p class="muted" style="font-size:12px;">
+        Optional. Leave blank when GraphQL auth is disabled. Stored only in this
+        browser's localStorage.
+      </p>
+      <input type="password" id="token-input" placeholder="optional bearer token" />
+      <button id="token-save">Connect</button>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    const TOKEN_KEY = "domovoy_token";
+
+    // --- Token bootstrap: ?token=... -> localStorage, then strip from URL ---
+    function bootstrapToken() {
+      const url = new URL(window.location.href);
+      const qp = url.searchParams.get("token");
+      if (qp !== null) {
+        if (qp.trim()) localStorage.setItem(TOKEN_KEY, qp.trim());
+        else clearToken();
+        url.searchParams.delete("token");
+        // Strip token from the address bar so it isn't copy-pasted or bookmarked.
+        window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+      }
+    }
+    function getToken() { return localStorage.getItem(TOKEN_KEY) || ""; }
+    function clearToken() { localStorage.removeItem(TOKEN_KEY); }
+
+    const overlay = document.getElementById("token-overlay");
+    function showTokenPrompt() { overlay.classList.add("show"); }
+    function hideTokenPrompt() { overlay.classList.remove("show"); }
+
+    // --- GraphQL client; Authorization is sent only when a token is stored. ---
+    async function gql(query, variables) {
+      const token = getToken();
+      const headers = {"Content-Type": "application/json"};
+      if (token) headers.Authorization = "Bearer " + token;
+      const res = await fetch("/graphql", {
+        method: "POST",
+        headers: headers,
+        body: JSON.stringify({ query: query, variables: variables || {} }),
+      });
+      if (res.status === 401 || res.status === 403) {
+        // Bad or rotated token: clear it and prompt for a new one.
+        clearToken();
+        showTokenPrompt();
+        throw new Error("unauthorized");
+      }
+      if (!res.ok) { throw new Error("http-" + res.status); }
+      const payload = await res.json();
+      if (payload.errors && payload.errors.length) {
+        throw new Error(payload.errors.map((e) => e.message).join("; "));
+      }
+      return payload.data;
+    }
+
+    // --- Toasts ---
+    function toast(msg, kind) {
+      const t = document.getElementById("toast");
+      const el = document.createElement("div");
+      el.className = kind || "";
+      el.textContent = msg;
+      t.appendChild(el);
+      setTimeout(() => el.remove(), 5000);
+    }
+
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function statusClass(s) {
+      const v = String(s || "").toLowerCase();
+      if (v.includes("running")) return "running";
+      if (v.includes("failed")) return "failed";
+      return "other";
+    }
+    function fmtTime(iso) {
+      if (!iso) return "—";
+      try { return new Date(iso).toLocaleString(); } catch (e) { return iso; }
+    }
+
+    // --- Health / engine ---
+    async function loadHealth() {
+      try {
+        const res = await fetch("/healthz");
+        const h = await res.json();
+        const pill = document.getElementById("health-pill");
+        pill.textContent = h.status + " · " + h.apps.running + " up / " + h.apps.failed + " failed";
+        pill.className = "pill " + (h.status === "ok" ? "ok" : "degraded");
+        document.getElementById("uptime-pill").textContent = "uptime " + Math.round(h.uptime_s) + "s";
+        document.getElementById("version-pill").textContent = "v" + h.version;
+        const eng = document.getElementById("engine-body");
+        eng.innerHTML =
+          kv("Status", h.status) +
+          kv("Apps running", h.apps.running) +
+          kv("Apps failed", h.apps.failed) +
+          kv("Apps total", h.apps.total) +
+          kv("HA connected", h.hass_connected === null ? "n/a" : String(h.hass_connected)) +
+          kv("Uptime (s)", Math.round(h.uptime_s)) +
+          kv("Version", h.version);
+      } catch (e) {
+        document.getElementById("health-pill").textContent = "unreachable";
+      }
+    }
+    function kv(k, v) { return '<div class="kv"><span class="k">' + esc(k) + ':</span><span>' + esc(v) + "</span></div>"; }
+
+    // --- Apps + callbacks ---
+    const APPS_QUERY = `query {
+      applications {
+        appName className filepath moduleName status
+        callbacks {
+          count
+          nodes {
+            id callback callbackType isRegistered timesCalled
+            lastCallDatetime lastErrorDatetime description
+            ... on SchedulerCallback { trigger job { nextRunAt } }
+            ... on EventCallback { events }
+            ... on WebhookCallback { webhookPath }
+          }
+        }
+        serventEntities {
+          count
+          nodes {
+            serventId entityType name deviceId entityId
+            isRegistered isDisabled registrationStatus
+          }
+        }
+      }
+    }`;
+
+    const expanded = new Set();
+
+    async function loadApps() {
+      let data;
+      try { data = await gql(APPS_QUERY); }
+      catch (e) { if (e.message !== "no-token" && e.message !== "unauthorized") toast("Apps: " + e.message, "err"); return; }
+      const apps = (data.applications || []).slice().sort((a, b) => a.appName.localeCompare(b.appName));
+      document.getElementById("apps-count").textContent = apps.length + " app" + (apps.length === 1 ? "" : "s");
+      const body = document.getElementById("apps-body");
+      body.innerHTML = "";
+      if (!apps.length) { body.innerHTML = '<tr><td colspan="8" class="empty">No apps registered.</td></tr>'; return; }
+      for (const app of apps) {
+        const cbCount = app.callbacks ? app.callbacks.count : 0;
+        const entities = app.serventEntities ? app.serventEntities.nodes : [];
+        const entityCount = entities.length;
+        const registeredCount = entities.filter((entity) => entity.isRegistered).length;
+        let entitySummary = "—";
+        let entitySummaryClass = "";
+        if (entityCount) {
+          entitySummary = registeredCount + "/" + entityCount;
+          entitySummaryClass = registeredCount === entityCount ? "ok" : (registeredCount ? "attention" : "missing");
+        }
+        const tr = document.createElement("tr");
+        const open = expanded.has(app.appName);
+        tr.innerHTML =
+          '<td><span class="expander ' + (open ? "open" : "") + '" data-app="' + esc(app.appName) + '"></span></td>' +
+          "<td class=\"mono\">" + esc(app.appName) + "</td>" +
+          '<td class="status ' + statusClass(app.status) + '">' + esc(app.status) + "</td>" +
+          "<td>" + esc(app.className) + "</td>" +
+          '<td class="mono muted">' + esc(app.filepath) + "</td>" +
+          "<td>" + cbCount + "</td>" +
+          '<td><span class="entity-summary ' + entitySummaryClass + '" title="ServEnt entities registered in Home Assistant">' + entitySummary + "</span></td>" +
+          "<td>" +
+            '<button data-restart="' + esc(app.appName) + '">Restart</button> ' +
+            '<button data-reload="' + esc(app.appName) + '">Reload</button>' +
+          "</td>";
+        body.appendChild(tr);
+        if (open) body.appendChild(renderAppDetails(app));
+      }
+      wireAppButtons();
+    }
+
+    function renderAppDetails(app) {
+      const tr = document.createElement("tr");
+      tr.className = "expand-row";
+      const cbs = app.callbacks ? app.callbacks.nodes : [];
+      const entities = app.serventEntities ? app.serventEntities.nodes : [];
+      let html = '<td></td><td colspan="7">';
+      html += '<div class="detail-group"><h3 class="detail-heading">Callbacks <span class="count">' + cbs.length + " total</span></h3>";
+      if (!cbs.length) {
+        html += '<div class="empty">No callbacks.</div>';
+      } else {
+        html += "<table><thead><tr><th>Callback</th><th>Type</th><th>Times</th><th>Last call</th>" +
+          "<th>Last error</th><th>Next run</th><th>Detail</th></tr></thead><tbody>";
+        for (const cb of cbs) {
+          const nextRun = cb.job && cb.job.nextRunAt ? fmtTime(cb.job.nextRunAt) : "—";
+          let detail = cb.description || "";
+          if (cb.events) detail = detail || cb.events.join(", ");
+          if (cb.webhookPath) detail = detail || cb.webhookPath;
+          if (cb.trigger) detail = detail || cb.trigger;
+          html += "<tr>" +
+            '<td class="mono">' + esc(cb.callback) + "</td>" +
+            "<td>" + esc(cb.callbackType) + "</td>" +
+            "<td>" + cb.timesCalled + "</td>" +
+            "<td>" + esc(fmtTime(cb.lastCallDatetime)) + "</td>" +
+            '<td class="' + (cb.lastErrorDatetime ? "status failed" : "muted") + '">' + esc(fmtTime(cb.lastErrorDatetime)) + "</td>" +
+            "<td>" + esc(nextRun) + "</td>" +
+            '<td class="muted">' + esc(detail) + "</td>" +
+            "</tr>";
+        }
+        html += "</tbody></table>";
+      }
+      html += "</div>";
+
+      const registeredCount = entities.filter((entity) => entity.isRegistered).length;
+      html += '<div class="detail-group"><h3 class="detail-heading">ServEnt entities <span class="count">' +
+        registeredCount + "/" + entities.length + " registered in Home Assistant</span></h3>";
+      if (!entities.length) {
+        html += '<div class="empty">This app has not generated any ServEnt entities.</div>';
+      } else {
+        html += "<table><thead><tr><th>Registration</th><th>Name</th><th>Type</th><th>HA entity</th>" +
+          "<th>ServEnt ID</th><th>Device</th></tr></thead><tbody>";
+        for (const entity of entities) {
+          const registration = registrationPresentation(entity.registrationStatus);
+          html += "<tr>" +
+            '<td><span class="registration ' + registration.className + '" title="' + esc(registration.title) + '">' + esc(registration.label) + "</span></td>" +
+            "<td>" + esc(entity.name) + "</td>" +
+            '<td class="mono">' + esc(entity.entityType) + "</td>" +
+            '<td class="mono ' + (entity.entityId ? "" : "muted") + '">' + esc(entity.entityId || "—") + "</td>" +
+            '<td class="mono muted">' + esc(entity.serventId) + "</td>" +
+            '<td class="mono muted">' + esc(entity.deviceId) + "</td>" +
+            "</tr>";
+        }
+        html += "</tbody></table>";
+      }
+      html += "</div></td>";
+      tr.innerHTML = html;
+      return tr;
+    }
+
+    function registrationPresentation(status) {
+      switch (status) {
+        case "registered":
+          return { label: "Registered", className: "registered", title: "Entity is present in HA's registry and live state cache." };
+        case "disabled":
+          return { label: "Disabled", className: "attention", title: "Entity is registered in HA but disabled." };
+        case "not_loaded":
+          return { label: "Not loaded", className: "attention", title: "Entity is registered in HA but is not present in the live state cache." };
+        case "state_only":
+          return { label: "Registry syncing", className: "attention", title: "Entity is live; HA's registry snapshot has not caught up yet." };
+        default:
+          return { label: "Missing", className: "missing", title: "No matching ServEnt entity was found in Home Assistant." };
+      }
+    }
+
+    function wireAppButtons() {
+      document.querySelectorAll(".expander").forEach((el) => {
+        el.onclick = () => {
+          const name = el.getAttribute("data-app");
+          if (expanded.has(name)) expanded.delete(name); else expanded.add(name);
+          loadApps();
+        };
+      });
+      document.querySelectorAll("[data-restart]").forEach((b) => {
+        b.onclick = () => restartApp(b.getAttribute("data-restart"), b);
+      });
+      document.querySelectorAll("[data-reload]").forEach((b) => {
+        b.onclick = () => reloadApp(b.getAttribute("data-reload"), b);
+      });
+    }
+
+    async function restartApp(name, btn) {
+      if (!confirm("Restart app '" + name + "'?")) return;
+      btn.disabled = true;
+      try {
+        const d = await gql(
+          "mutation($n:String!){ restartApp(appName:$n){ success message status } }",
+          { n: name });
+        const r = d.restartApp;
+        toast((r.success ? "Restarted " : "Restart failed: ") + name + " — " + r.message, r.success ? "ok" : "err");
+      } catch (e) { if (e.message !== "unauthorized") toast("Restart error: " + e.message, "err"); }
+      finally { btn.disabled = false; loadApps(); loadHealth(); }
+    }
+
+    async function reloadApp(name, btn) {
+      if (!confirm("Hot-reload app '" + name + "' (re-imports the module)?")) return;
+      btn.disabled = true;
+      try {
+        const d = await gql(
+          "mutation($n:String!){ reloadApp(appName:$n){ success message } }",
+          { n: name });
+        const r = d.reloadApp;
+        toast((r.success ? "Reloaded " : "Reload failed: ") + name + " — " + r.message, r.success ? "ok" : "err");
+      } catch (e) { if (e.message !== "unauthorized") toast("Reload error: " + e.message, "err"); }
+      finally { btn.disabled = false; loadApps(); loadReloads(); loadHealth(); }
+    }
+
+    async function shutdown() {
+      if (!confirm("Shut down the entire Domovoy engine? This stops all apps.")) return;
+      try {
+        const d = await gql("mutation{ shutdown(confirm:true){ success message } }");
+        const r = d.shutdown;
+        toast(r.message, r.success ? "ok" : "err");
+      } catch (e) { if (e.message !== "unauthorized") toast("Shutdown error: " + e.message, "err"); }
+    }
+
+    // --- Reloads ---
+    const RELOADS_QUERY = `query {
+      recentReloads(limit: 10) {
+        reloadId timestamp trigger outcome oldCodeStillRunning firstErrorLine durationMs summary
+        appOutcomes { appName status regressed firstErrorLine }
+      }
+    }`;
+    async function loadReloads() {
+      let data;
+      try { data = await gql(RELOADS_QUERY); }
+      catch (e) { if (e.message !== "no-token" && e.message !== "unauthorized") { document.getElementById("reloads-body").innerHTML = '<div class="empty">' + esc(e.message) + "</div>"; } return; }
+      const rl = data.recentReloads || [];
+      const el = document.getElementById("reloads-body");
+      if (!rl.length) { el.innerHTML = '<div class="empty">No reloads recorded.</div>'; return; }
+      let html = "<table><thead><tr><th>#</th><th>When</th><th>Outcome</th><th>Summary</th></tr></thead><tbody>";
+      for (const r of rl) {
+        const cls = r.outcome === "ok" ? "running" : (r.outcome === "aborted" || r.oldCodeStillRunning ? "failed" : "other");
+        html += "<tr>" +
+          "<td>" + r.reloadId + "</td>" +
+          "<td>" + esc(fmtTime(r.timestamp)) + "</td>" +
+          '<td class="status ' + cls + '">' + esc(r.outcome) + "</td>" +
+          '<td class="muted">' + esc(r.summary) + "</td>" +
+          "</tr>";
+      }
+      html += "</tbody></table>";
+      el.innerHTML = html;
+    }
+
+    // --- Logs (polled) ---
+    async function loadLogs() {
+      const level = document.getElementById("log-level").value;
+      const appName = document.getElementById("log-app").value.trim();
+      const limit = parseInt(document.getElementById("log-limit").value, 10) || 100;
+      const q = `query($app:String,$level:LogLevel,$limit:Int!){
+        logs(appName:$app, level:$level, limit:$limit){ nodes { timestamp level appName message } } }`;
+      let data;
+      try { data = await gql(q, { app: appName || null, level: level || null, limit: limit }); }
+      catch (e) { if (e.message !== "no-token" && e.message !== "unauthorized") document.getElementById("log-pane").innerHTML = '<div class="empty">' + esc(e.message) + "</div>"; return; }
+      const nodes = (data.logs && data.logs.nodes) || [];
+      const pane = document.getElementById("log-pane");
+      if (!nodes.length) { pane.innerHTML = '<div class="empty">No log entries.</div>'; return; }
+      let html = "";
+      for (const n of nodes) {
+        html += '<div class="logline"><span class="loglevel ' + esc(n.level) + '">' + esc(n.level) + "</span> " +
+          '<span class="muted">' + esc(fmtTime(n.timestamp)) + "</span> " +
+          (n.appName ? '<span class="mono">[' + esc(n.appName) + "] </span>" : "") +
+          esc(n.message) + "</div>";
+      }
+      pane.innerHTML = html;
+    }
+
+    // --- Refresh orchestration ---
+    async function refreshAll() {
+      await loadHealth();
+      await loadApps();
+      await loadReloads();
+      await loadLogs();
+    }
+
+    let timer = null;
+    function scheduleAuto() {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (document.getElementById("autorefresh").checked) {
+        timer = setInterval(refreshAll, 5000);
+      }
+    }
+
+    // --- Wire controls ---
+    document.getElementById("refresh-btn").onclick = refreshAll;
+    document.getElementById("shutdown-btn").onclick = shutdown;
+    document.getElementById("token-btn").onclick = () => {
+      document.getElementById("token-input").value = getToken();
+      showTokenPrompt();
+    };
+    document.getElementById("autorefresh").onchange = scheduleAuto;
+    ["log-level", "log-app", "log-limit"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", loadLogs);
+    });
+    document.getElementById("token-save").onclick = () => {
+      const v = document.getElementById("token-input").value.trim();
+      if (v) localStorage.setItem(TOKEN_KEY, v);
+      else clearToken();
+      document.getElementById("token-input").value = "";
+      hideTokenPrompt();
+      refreshAll();
+    };
+    document.getElementById("token-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("token-save").click();
+    });
+
+    // --- Boot ---
+    bootstrapToken();
+    refreshAll();
+    scheduleAuto();
+  })();
+  </script>
+</body>
+</html>

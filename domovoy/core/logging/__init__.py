@@ -1,13 +1,14 @@
 import datetime
 import inspect
 import logging
+import threading
+import zoneinfo
 from collections.abc import MutableMapping
 from inspect import getfullargspec
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import coloredlogs
-import pytz
 
 from domovoy.core.configuration import (
     FileLoggingHandler,
@@ -20,6 +21,21 @@ from domovoy.core.context import context_logger
 from domovoy.core.errors import DomovoyConfigurationError, DomovoyError
 from domovoy.core.logging.http_json import JsonHtttpHandler
 from domovoy.core.logging.logger_adapter_with_trace import LoggerAdapterWithTrace
+from domovoy.core.logging.ring_buffer_handler import RingBufferHandler
+
+_ring_buffer_handler = RingBufferHandler()
+# Factory default: DEBUG. TRACE is too noisy to capture by default — under a
+# small workload it's hundreds of records per startup. Operators who want
+# TRACE in the buffer (so MCP `get_logs` / GraphQL `logs` can see it) set
+# `webapi.mcp.log_level: trace` and the runtime overrides this in
+# DomovoyWebApi.start. The original bug (TRACE silently dropped with no
+# discoverable opt-in) is now fixed: the opt-in lives in McpConfig and is
+# documented in CLAUDE.md.
+_ring_buffer_handler.setLevel(logging.DEBUG)
+
+
+def get_ring_buffer_handler() -> RingBufferHandler:
+    return _ring_buffer_handler
 
 
 def __add_trace_logging_level(level_num: int) -> None:
@@ -28,7 +44,7 @@ def __add_trace_logging_level(level_num: int) -> None:
 
     def _log_for_level(self, *args, **kwargs) -> None:  # noqa: ANN001, ANN002, ANN003
         try:
-            self.log(level_num, args, **kwargs)
+            self.log(level_num, *args, **kwargs)
         except Exception as e:
             print(e, args, kwargs)  # noqa: T201
 
@@ -47,6 +63,26 @@ def __add_trace_logging_level(level_num: int) -> None:
 __add_trace_logging_level(logging.DEBUG - 5)
 
 
+_VALID_LEVELS = ("TRACE", "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+
+
+def parse_log_level(level: str) -> int:
+    """Translate a human level name to its integer level.
+
+    Handles the project's custom ``TRACE`` level (5, == ``DEBUG - 5``) which
+    isn't part of the stdlib mapping. Case-insensitive. Raises ``ValueError``
+    on an unknown name with the list of valid levels in the message.
+    """
+    upper = level.upper()
+    if upper == "TRACE":
+        return 5
+    mapping = logging.getLevelNamesMapping()
+    if upper not in mapping:
+        msg = f"Unknown log level: {level!r}. Valid: {', '.join(_VALID_LEVELS)}"
+        raise ValueError(msg)
+    return mapping[upper]
+
+
 class BraceMessage:
     def __init__(self, fmt: str, args: tuple[object, ...], kwargs: dict[str, object]) -> None:
         self.fmt = fmt
@@ -54,18 +90,26 @@ class BraceMessage:
         self.kwargs = kwargs
 
     def __str__(self) -> str:
+        # Narrow caught type from BaseException to Exception so that
+        # KeyboardInterrupt/SystemExit are not masked.  Also emit a visible
+        # indicator when formatting fails instead of silently returning the raw
+        # format string.
         try:
             return self.fmt.format(*self.args, **self.kwargs)
 
-        except BaseException:
-            return str(self.fmt)
+        except Exception:
+            args_repr = ", ".join(repr(a) for a in self.args)
+            kwargs_repr = ", ".join(f"{k}={v!r}" for k, v in self.kwargs.items())
+            return f"[FORMAT ERROR] {self.fmt!r} (args=({args_repr}), kwargs={{{kwargs_repr}}})"
 
     def __repr__(self) -> str:
         try:
             return self.fmt.format(*self.args, **self.kwargs)
 
-        except BaseException:
-            return str(self.fmt)
+        except Exception:
+            args_repr = ", ".join(repr(a) for a in self.args)
+            kwargs_repr = ", ".join(f"{k}={v!r}" for k, v in self.kwargs.items())
+            return f"[FORMAT ERROR] {self.fmt!r} (args=({args_repr}), kwargs={{{kwargs_repr}}})"
 
 
 class StyleAdapter(LoggerAdapterWithTrace):
@@ -73,10 +117,15 @@ class StyleAdapter(LoggerAdapterWithTrace):
         super().__init__(logger, {}, merge_extra=True)
 
     def log(self, level: int, msg: object, *args: object, **kwargs: object) -> None:
-        # if self.isEnabledFor(level):
+        # Honour the per-logger level and disabled flag by going through
+        # the public isEnabledFor API before doing any work.  Previously the
+        # guard was commented out, causing every TRACE/DEBUG call to pay full
+        # BraceMessage + LogRecord construction cost even when the level was
+        # configured away, and making logger.setLevel() effectively decorative.
+        if not self.isEnabledFor(level):
+            return
         msg, log_kwargs = self.process(str(msg), kwargs)
         self.logger._log(level, BraceMessage(msg, args, kwargs), (), **log_kwargs)  # noqa: SLF001
-        log_kwargs["extra"] = {}
 
     def process(self, msg: str, kwargs: MutableMapping[str, object]) -> tuple[str, dict[str, object]]:
         log_kwargs = getfullargspec(self.logger._log).args[1:]  # noqa: SLF001
@@ -97,7 +146,22 @@ class StyleAdapter(LoggerAdapterWithTrace):
 
 
 _log_config: dict[str, LoggerAdapterWithTrace[logging.Logger]] = {}
+_log_config_lock = threading.Lock()
 _default_config = LoggingConfig()
+
+# Shared OpenObserve handler instances keyed by (url, username, password)
+# so that every logger pointing to the same endpoint reuses a single background
+# thread, queue, and connection pool instead of creating one per logger.
+_open_observe_handlers: dict[tuple[str, str, str], JsonHtttpHandler] = {}
+_open_observe_handlers_lock = threading.Lock()
+
+
+def _get_or_create_open_observe_handler(url: str, username: str, password: str) -> JsonHtttpHandler:
+    key = (url, username, password)
+    with _open_observe_handlers_lock:
+        if key not in _open_observe_handlers:
+            _open_observe_handlers[key] = JsonHtttpHandler(url=url, username=username, password=password)
+        return _open_observe_handlers[key]
 
 
 def __get_log_config(name: str, *, use_app_logger_default: bool) -> LoggingConfig:
@@ -130,7 +194,7 @@ def __get_extended_formatter(formatter: type[logging.Formatter]) -> type[logging
             try:
                 tz = get_main_config().get_timezone()
             except Exception:
-                tz = pytz.timezone("America/Chicago")
+                tz = zoneinfo.ZoneInfo("UTC")  # UTC is the neutral fallback
 
             return datetime.datetime.fromtimestamp(timestamp, tz=tz)
 
@@ -195,7 +259,9 @@ def __build_logger_with_config(
             formatter = handler_config.formatter or config_formatter
 
         if isinstance(handler_config, OpenObserveLoggingHandler):
-            handler = JsonHtttpHandler(
+            # Reuse a shared handler for the same endpoint so we don't
+            # create a new thread/session/pool per logger.
+            handler = _get_or_create_open_observe_handler(
                 url=handler_config.url,
                 username=handler_config.username,
                 password=handler_config.password,
@@ -232,6 +298,9 @@ def __build_logger_with_config(
 
         logger.addHandler(handler)
 
+    if not any(isinstance(h, RingBufferHandler) for h in logger.handlers):
+        logger.addHandler(_ring_buffer_handler)
+
     return StyleAdapter(logger)
 
 
@@ -248,12 +317,19 @@ def get_logger(
     include_app_name: bool = False,
     use_app_logger_default: bool = False,
 ) -> LoggerAdapterWithTrace[logging.Logger]:
-    if logger_name not in _log_config:
-        _log_config[logger_name] = __build_logger(
-            logger_name,
-            include_app_name=include_app_name,
-            use_app_logger_default=use_app_logger_default,
-        )
+    # Double-checked locking so multiple threads racing on the same
+    # name only build the logger once.  We check outside the lock first
+    # (fast-path), then re-check inside to avoid redundant builds.
+    if logger_name in _log_config:
+        return _log_config[logger_name]
+
+    with _log_config_lock:
+        if logger_name not in _log_config:
+            _log_config[logger_name] = __build_logger(
+                logger_name,
+                include_app_name=include_app_name,
+                use_app_logger_default=use_app_logger_default,
+            )
 
     return _log_config[logger_name]
 

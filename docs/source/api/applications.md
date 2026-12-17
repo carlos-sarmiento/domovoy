@@ -1,14 +1,17 @@
 # Applications API Reference
 
-This page contains auto-generated documentation for app base classes and registration functions.
+This page contains auto-generated documentation for app base classes and
+registration functions.
 
 ## App Base Classes
+
+The base classes below define the main application entry points.
 
 ### AppBase
 
 The main base class for all Domovoy apps.
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.applications
    :members:
    :undoc-members:
@@ -19,7 +22,7 @@ The main base class for all Domovoy apps.
 
 Functions for registering apps with Domovoy.
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.applications.registration
    :members:
    :undoc-members:
@@ -30,7 +33,7 @@ Functions for registering apps with Domovoy.
 
 Internal infrastructure classes for app lifecycle management.
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.core.app_infra
    :members: AppStatus
    :undoc-members:

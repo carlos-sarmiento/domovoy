@@ -1,10 +1,12 @@
 # Mixins Guide
 
-Mixins allow you to share functionality across multiple apps without code duplication.
+Mixins allow you to share functionality across multiple apps without code
+duplication.
 
 ## What Are Mixins?
 
-Mixins are classes that provide reusable functionality that can be "mixed in" to your apps through multiple inheritance.
+Mixins are classes that provide reusable functionality that can be "mixed in" to
+your apps through multiple inheritance.
 
 ```python
 class MyApp(AlertsMixin, NotificationMixin, AppBase[MyAppConfig]):
@@ -16,11 +18,12 @@ class MyApp(AlertsMixin, NotificationMixin, AppBase[MyAppConfig]):
 
 ## Creating a Mixin
 
+The sections below describe creation patterns and examples.
+
 ### Basic Mixin Structure
 
 ```python
 from domovoy.applications import AppBaseWithoutConfig
-
 
 class MyMixin(AppBaseWithoutConfig):
     async def initialize(self) -> None:
@@ -46,6 +49,8 @@ class MyApp(MyMixin, AppBase[MyAppConfig]):
 ```
 
 ## Mixin Patterns
+
+The subsections below expand on this topic.
 
 ### Inner Implementation Class
 
@@ -84,12 +89,10 @@ class MyApp(AlertsMixin, AppBase[MyAppConfig]):
         await super().initialize()
 
         # Clean, namespaced API
-        await self.alerts.add_alert(
-            AlertConfiguration(
-                id="my_alert",
-                title="Something happened",
-            )
-        )
+        await self.alerts.add_alert(AlertConfiguration(
+            id="my_alert",
+            title="Something happened",
+        ))
 ```
 
 ### Mixin Composition
@@ -133,7 +136,6 @@ Create shared entities that persist across apps:
 ```python
 from servents.data_model.entity_configs import DeviceConfig
 
-
 class PartyModeMixin(AppBaseWithoutConfig):
     async def initialize(self) -> None:
         await super().initialize()
@@ -170,7 +172,6 @@ Persist data across app restarts:
 import json
 from pathlib import Path
 
-
 class StorageMixin(AppBaseWithoutConfig):
     class StorageMixinImpl:
         def __init__(self, app_name: str):
@@ -206,7 +207,6 @@ from typing import TypeVar
 
 TConfig = TypeVar("TConfig", bound=BaseZWaveSwitchConfig)
 
-
 class AbstractZWaveSwitch(AppBase[TConfig]):
     """Abstract base for Z-Wave switch handlers."""
 
@@ -239,6 +239,8 @@ class AbstractZWaveSwitch(AppBase[TConfig]):
 
 ## Best Practices
 
+The recommendations below summarize reliable usage patterns.
+
 ### Always Call super().initialize()
 
 ```python
@@ -257,11 +259,9 @@ class AlertsMixin(AppBaseWithoutConfig):
     # Only alert-related functionality
     pass
 
-
 class NotificationMixin(AppBaseWithoutConfig):
     # Only notification-related functionality
     pass
-
 
 # Bad: Too many responsibilities
 class KitchenSinkMixin(AppBaseWithoutConfig):

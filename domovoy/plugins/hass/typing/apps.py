@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,10 @@ class HassSyntheticServiceStubUpdaterConfig(AppConfigBase):
 
 class HassSyntheticServiceStubUpdater(AppBase[HassSyntheticServiceStubUpdaterConfig]):
     async def initialize(self) -> None:
+        if not self.hass.is_enabled():
+            self.log.warning("HASS is not enabled. HassSyntheticServiceStubUpdater Can't run ")
+            return
+
         self.callbacks.listen_event_extended(
             "homeassistant_started",
             self.homeassistant_started_event_handler,
@@ -38,10 +43,17 @@ class HassSyntheticServiceStubUpdater(AppBase[HassSyntheticServiceStubUpdaterCon
 
     async def update_stubs(self) -> None:
         self.log.info("Updating Home Assitant Services Stub File")
-        Path(self.config.stub_path).parent.mkdir(parents=True, exist_ok=True)
+        # Creating directories and writing files are blocking; push them off the event
+        # loop to avoid stalling the WebSocket receiver on slow storage.
+        await asyncio.to_thread(
+            Path(self.config.stub_path).parent.mkdir,
+            parents=True,
+            exist_ok=True,
+        )
 
         services_definitions = await self.hass.get_service_definitions()
-        generate_stub_file_for_synthetic_services(
+        await asyncio.to_thread(
+            generate_stub_file_for_synthetic_services,
             services_definitions,
             self.config.stub_path,
             save_domains_as_json=self.config.dump_hass_services_json,
@@ -58,6 +70,10 @@ class HassSyntheticEntitiesStubUpdater(AppBase[HassSyntheticEntitiesStubUpdaterC
     __registered_entities: frozenset[EntityID] = frozenset()
 
     async def initialize(self) -> None:
+        if not self.hass.is_enabled():
+            self.log.warning("HASS is not enabled. HassSyntheticEntitiesStubUpdater Can't run ")
+            return
+
         self.__registered_entities: frozenset[EntityID] = frozenset()
         self.log.info("HassSyntheticEntitiesStubUpdater is initializing")
         self.callbacks.run_every(self.config.update_frequency, self.update_stubs, "now")
@@ -71,7 +87,12 @@ class HassSyntheticEntitiesStubUpdater(AppBase[HassSyntheticEntitiesStubUpdaterC
             return
 
         self.log.info("Updating Home Assitant Entities Stub File")
-        Path(self.config.stub_path).parent.mkdir(parents=True, exist_ok=True)
+        # Creating the directory is blocking; push it off the event loop.
+        await asyncio.to_thread(
+            Path(self.config.stub_path).parent.mkdir,
+            parents=True,
+            exist_ok=True,
+        )
 
         domains: dict[str, set[str]] = {}
 
@@ -114,4 +135,12 @@ class HassSyntheticEntitiesStubUpdater(AppBase[HassSyntheticEntitiesStubUpdaterC
                 options = [str(x) for x in entity_state.attributes.get("options", [])]  # type: ignore
                 select_info[entity_state.entity_id.get_entity_name()] = options
 
-        generate_stub_file_for_synthetic_entities(domains, self.config.stub_path, sensor_info, select_info)
+        # File I/O in generate_stub_file_for_synthetic_entities is
+        # also blocking; push it to a thread.
+        await asyncio.to_thread(
+            generate_stub_file_for_synthetic_entities,
+            domains,
+            self.config.stub_path,
+            sensor_info,
+            select_info,
+        )

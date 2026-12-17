@@ -1,40 +1,68 @@
 [project]
 name = "domovoy"
-version = "0.12.1"
+version = "0.14"
 description = ""
 authors = [{ name = "carlos-sarmiento" }]
 requires-python = ">=3.14.2"
 readme = "README.md"
-
 dependencies = [
-    "importlab>=0.8.1",
-    "watchdog>=7.1.1",
+    "importlab>=0.8",
+    "watchdog>=5.0.2",
     "coloredlogs>=15.0.1",
-    "apscheduler>=3.11.3",
-    "websockets>=17.4",
-    "pyyaml>=6.0.4",
-    "python-dateutil>=4.0.0",
+    "apscheduler>=3.10.1",
+    "websockets>=12.0",
+    "pyyaml>=6.0",
+    "python-dateutil>=2.8.2",
     "astral>=3.2",
-    "aiohttp>=3.14.5",
-    "strawberry-graphql>=0.345.0",
-    "cron-converter>=2.0.3",
-    "meteorjson>=3.13.0,<4",
-    "idna>=3.21",
-    "pytz>=2026.6",
-    "requests>=2.34.2,<3",
-    "pyserde[yaml]>=0.35.1",
-    "servents-data-model>=0.6.0",
+    "aiohttp>=3.10.5",
+    "mcp>=1.30.0,<2",
+    "strawberry-graphql>=0.241.0",
+    "cron-converter>=1.2.1",
+    "meteorjson[orjson]>=3.13.0",
+    "idna>=3.7",
+    "pytz>=2024.2",
+    "requests>=2.32.3",
+    "pyserde[yaml]>=0.23.0",
+    "servents-data-model>=2026.08.07",
     "domovoy-typing>=2026.1.0",
+    "cryptography>=44.0",
+    "httpx>=0.24.0",
+    "icalendar>=7.2.0",
+    "aiomqtt>=2.5.1",
 ]
 
+[tool.uv]
+# orjson has unpatched heap overflows (CVE-2026-120506, CVE-2026-120505). This
+# keeps upstream orjson out of the locked environment (uv sync, so the image).
+# It does not reach the separate "uv pip install --target" that installs app
+# dependencies at startup and during app-sync; there the meteorjson[orjson]
+# shim still makes "import orjson" resolve to meteorjson.
+exclude-dependencies = ["orjson"]
+
+[tool.uv.sources]
+# The calendar-versioned servents-data-model releases are not on PyPI yet;
+# build them from the tagged public repository until they are.
+servents-data-model = { git = "https://github.com/carlos-sarmiento/servents-data-model", tag = "v2026.09.09" }
+
+[project.scripts]
+domovoy = "domovoy.cli:main"
+
 [dependency-groups]
-dev = ["ruff>=0.17.6", "types-pytz>=2026.6.0.20261202", "pyright>=1.1.414,<2"]
+dev = [
+    "holidays>=0.99",
+    "ruff>=0.9.1",
+    "types-pytz>=2024.1.0.20240417",
+    "pyright>=1.1.391",
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=5.0",
+]
 docs = [
-    "sphinx>=9.2.0",
-    "myst-parser>=5.2.0",
-    "furo>=2025.12.19",
-    "sphinx-copybutton>=0.5.2",
-    "sphinx-autodoc-typehints>=3.17.7",
+    "sphinx>=8.0",
+    "myst-parser>=4.0",
+    "furo>=2024.8",
+    "sphinx-copybutton>=0.5",
+    "sphinx-autodoc-typehints>=2.0",
 ]
 
 [build-system]
@@ -44,19 +72,27 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.sdist]
 exclude = ["*.sh", "Dockerfile", ".*"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"examples" = "domovoy/example_gallery"
+
 [tool.pyright]
 stubPath = "typings"
+include = ["apps", "domovoy", "examples", "scripts", "tests"]
+exclude = [".venv", "build", "dist"]
 
 [tool.ruff]
 line-length = 120
 
+
 [tool.ruff.lint]
 select = ["ALL"] # Default config for ruff: ["E4", "E7", "E9", "F", "W", "ARG"]
 ignore = [
+    # ANN101/ANN102 removed from ruff; TC001-003 are the ruff-current names for TCH001-003
+    "TC001",   # typing-only-first-party-import  (was TCH001)
+    "TC002",   # typing-only-third-party-import  (was TCH002)
+    "TC003",   # typing-only-standard-library-import  (was TCH003)
     "BLE001",  # blind-except
     "C901",    # complex-structure
-    "COM812",  # missing-trailing-comma (conflicts with the formatter)
-    "CPY001",  # missing-copyright-notice
     "D100",    # undocumented-public-module
     "D101",    # undocumented-public-class
     "D102",    # undocumented-public-method
@@ -68,8 +104,7 @@ ignore = [
     "D203",    # no-blank-line-before-class
     "D213",    # multi-line-summary-second-line
     "EM101",   # raw-string-in-exception
-    "FIX002",  # line-contains-todo (TODOs are tracked intentionally)
-    "ICN001",  # unconventional-import-alias (`import datetime` is used throughout)
+    "FIX002",  # line-contains-todo — TODOs in domains.py mark missing HA types; intentional
     "INP001",  # implicit-namespace-package
     "PERF203", # try-except-in-loop
     "PLC0105", # type-name-incorrect-variance
@@ -77,22 +112,19 @@ ignore = [
     "PLR0912", # too-many-branches
     "PLR0913", # too-many-arguments
     "PLR0915", # too-many-statements
-    "PLR0917", # too-many-positional-arguments (public constructor signatures)
     "PLR2004", # magic-value-comparison
     "PLW0603", # global-statement
     "S106",    # hardcoded-password-func-arg
     "S311",    # suspicious-non-cryptographic-random-usage
     "S603",    # subprocess-without-shell-equals-true
     "SIM105",  # suppressible-exception
-    "TCH001",  # typing-only-first-party-import
-    "TCH002",  # typing-only-third-party-import
-    "TCH003",  # typing-only-standard-library-import
     "TD002",   # missing-todo-author
     "TD003",   # missing-todo-link
     "TRY003",  # raise-vanilla-args
     "TRY300",  # try-consider-else
     "TRY400",  # error-instead-of-exception
     "TRY401",  # verbose-log-message
+    "UP047",   # generic-function-syntax — requires PEP-695 type params; deferred, behavioral change
 
     # Consider removing from ignore
     "PGH003",
@@ -126,8 +158,113 @@ ignore = [
 
 ]
 
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = "test_*.py"
+python_classes = "Test*"
+python_functions = "test_*"
+
 [tool.ruff.lint.per-file-ignores]
-"domovoy/core/dependency_tracking/deepreload.py" = ["ALL"] # vendored from IPython
+# Standard test suppressions
+"tests/**/*.py" = [
+    "S101",    # assert in tests is idiomatic
+    "SLF001",  # private member access in tests is intentional
+    "ANN001", "ANN002", "ANN003", "ANN201", "ANN202", "ANN204", "ANN401",
+    "ARG001",  # unused fixture params are common
+    "ASYNC109", "ASYNC110",
+    "PT012",   # multi-statement pytest.raises blocks
+    "SIM117",  # nested-with — readability tradeoff in tests
+    "TRY301",  # abstract raise in try blocks
+    "RET504",  # unnecessary assignment before return
+    # Tests deliberately import inside functions for isolation/monkeypatching
+    "PLC0415", "I001",
+    # Docstring formatting rules — tests use multi-line docstrings informally
+    "D205", "D209",
+    # Unused args in mock callbacks/stubs are expected
+    "ARG002",
+    # Hardcoded passwords in test fixtures are not real credentials
+    "S105",
+    # Single-item containers in membership tests — low noise in tests
+    "FURB171",
+    # UP047 (type-parameter syntax) deferred — impacts test stubs and mocks
+    "UP047",
+    # datetime without tzinfo in tests is acceptable
+    "DTZ001",
+    # Long lines occasionally needed for readability in assertions
+    "E501",
+    # Unused noqa directives from other packages' noqa style
+    "RUF100",
+    # Misc test-only patterns
+    "S110",    # try-except-pass in test helpers
+    "B017",    # assert blind exception — PT011 is the more specific check
+    "PT011",   # broad pytest.raises — acceptable in focused unit tests
+    "N806",    # mixed-case variable in test — naming convention for classes under test
+    "PLW0108", # lambda may be unnecessary — used for deferred evaluation in tests
+    "PT018",   # assertion should be broken down — acceptable in tests
+    "F841",    # local variable assigned but never used — common in test setup
+    "UP017",   # use datetime.UTC — deferred for readability in tests
+    "COM812",  # trailing comma — style choice in tests
+    "PTH123", "PTH108",  # use Path.open/unlink — tests using os/open directly
+    "RUF059",  # unpacked variable unused — common pattern in test fixtures
+    "F401",    # unused import — some tests import for side effects
+    "F811",    # redefinition of unused — test helper pattern
+]
+# Scripts are CLI tools; print() and assertions are intentional
+"scripts/**/*.py" = [
+    "T201",    # print() is how CLI scripts communicate
+    "S101",    # assert used as a check/validation pattern
+    "S105",    # hardcoded test tokens (loopback-only test fixtures)
+    "S108",    # /tmp path in test fixture config
+    "ERA001",  # commented-out example code in scripts
+    "ANN401",  # Any return in helper functions
+    "FBT001", "FBT003",  # bool args in CLI helper functions
+    "COM812",  # trailing comma style
+    "ASYNC240", # asyncio codebase; trio/anyio path methods are not applicable
+    "RUF100",  # some noqa directives are for readability only
+    "F541",    # f-string with no placeholders — sometimes used for template clarity
+]
+# docs conf.py uses copyright as a variable name per Sphinx convention
+"docs/**/*.py" = ["A001"]
+# deepreload.py is a vendored third-party file; rule-specific noqa is not practical
+"domovoy/core/dependency_tracking/deepreload.py" = ["PGH004"]
+# app.py: asyncio codebase, Path.resolve() in async fn is fine without trio/anyio
+"domovoy/app.py" = ["ASYNC240"]
+# logging/__init__.py: asyncio codebase
+"domovoy/core/logging/__init__.py" = ["ASYNC240"]
+# cli_ops.py: ops CLI client; print() is output, S310/S110 are intentional patterns
+"domovoy/cli_ops.py" = [
+    "T201",    # print() is the CLI output mechanism
+    "S310",    # urllib.request.urlopen — URLs are constructed from config/user input
+    "S110",    # try-except-pass on config load is intentional fallback
+    "EM102",   # f-string in exception — acceptable for CLI error messages
+    "ANN401",  # Any in token resolution helper is intentional
+    "TRY003",  # long exception messages are acceptable in CLI tools
+    "PLR0911", # multiple return paths are natural in CLI command functions
+    "RUF100",  # noqa directives retained for clarity
+]
+# cli_stubs.py: stubs CLI command; print() is output, EM102/TRY301/PLR0911 are
+# acceptable patterns for CLI tools
+"domovoy/cli_stubs.py" = [
+    "T201",    # print() is the CLI output mechanism
+    "S110",    # try-except-pass on config load is intentional fallback
+    "EM102",   # f-string in exception — acceptable for CLI error messages
+    "TRY003",  # long exception messages are acceptable in CLI tools
+    "TRY301",  # abstract raise — inner try/except is cleaner here
+    "PLR0911", # multiple return paths are natural in CLI command functions
+    "ASYNC240", # asyncio codebase; trio/anyio path methods are not applicable
+]
+
+[tool.coverage.run]
+source = ["domovoy"]
+omit = ["domovoy/cli.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+# Fail the coverage step if overall coverage drops below this threshold.
+# Baseline is intentionally conservative; raise it as coverage improves.
+fail_under = 30
 
 [tool.ruff.lint.flake8-builtins]
 builtins-ignorelist = ["id"]

@@ -1,14 +1,20 @@
 # API Reference
 
-This section contains auto-generated API documentation from the Domovoy source code.
+This section contains auto-generated API documentation from the Domovoy source
+code.
 
 The API is organized into three main sections:
 
-- **[Plugins](plugins.md)**: The plugin system that provides functionality to apps (hass, callbacks, servents, etc.)
-- **[Applications](applications.md)**: Base classes for creating apps (`AppBase`, `AppConfigBase`, registration functions)
-- **[Types](types.md)**: Common types used throughout Domovoy (`EntityID`, `Interval`, `HassValue`, etc.)
+- **[Plugins](plugins.md)**: The plugin system that provides functionality to
+  apps (hass, callbacks, servents, etc.)
+- **[Applications](applications.md)**: Base classes for creating apps
+  (`AppBase`, `AppConfigBase`, registration functions)
+- **[Types](types.md)**: Common types used throughout Domovoy (`EntityID`,
+  `Interval`, `HassValue`, etc.)
 
 ## Quick Links
+
+The quick links below point to the main API reference pages.
 
 ### Most Used Plugins
 

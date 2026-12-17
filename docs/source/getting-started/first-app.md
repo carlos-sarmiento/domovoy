@@ -6,14 +6,14 @@ This guide covers the fundamentals of creating Domovoy apps.
 
 Every Domovoy app consists of three parts:
 
-1. **Configuration class** - Defines the app's configurable parameters.
-   It is always accessible inside the app as `self.config`
+1. **Configuration class** - Defines the app's configurable parameters. It is
+   always accessible inside the app as `self.config`
 2. **App class** - Contains the automation logic
 3. **Registration** - Tells Domovoy to run the app
 
 ## Basic App Template
 
-Use the template that matches your app's configuration needs.
+The template sections below show the app structure.
 
 ### With Configuration
 
@@ -22,13 +22,11 @@ from dataclasses import dataclass
 from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.registration import register_app
 
-
 @dataclass
 class MyAppConfig(AppConfigBase):
     # Define your configuration parameters here
     entity_id: str
     interval_minutes: int = 5
-
 
 class MyApp(AppBase[MyAppConfig]):
     async def initialize(self) -> None:
@@ -38,7 +36,6 @@ class MyApp(AppBase[MyAppConfig]):
     async def finalize(self) -> None:
         # Cleanup code runs when the app stops (optional)
         self.log.info("App shutting down")
-
 
 # Register the app
 register_app(
@@ -59,11 +56,9 @@ For simple apps that don't need configuration:
 from domovoy.applications import AppBase, EmptyAppConfig
 from domovoy.applications.registration import register_app
 
-
 class SimpleApp(AppBase[EmptyAppConfig]):
     async def initialize(self) -> None:
         self.log.info("Simple app started")
-
 
 register_app(
     app_class=SimpleApp,
@@ -110,11 +105,9 @@ from domovoy.applications import AppBase, AppConfigBase
 from domovoy.applications.registration import register_app
 from domovoy.plugins.hass.types import EntityID
 
-
 @dataclass
 class SunsetLightConfig(AppConfigBase):
     light_entity: EntityID
-
 
 class SunsetLight(AppBase[SunsetLightConfig]):
     async def initialize(self) -> None:
@@ -131,7 +124,6 @@ class SunsetLight(AppBase[SunsetLightConfig]):
             entity_id=self.config.light_entity,
             brightness=200,
         )
-
 
 register_app(
     app_class=SunsetLight,
@@ -175,13 +167,13 @@ If `initialize()` raises an exception, the app enters the **FAILED** state.
 
 ## Best Practices
 
-These patterns help callbacks and resources behave correctly across reloads.
+The recommendations below summarize reliable usage patterns.
 
-### Make Initialization Idempotent
+### Make `initialize()` Idempotent
 
 Since apps can be reloaded (due to hot-reload), your `initialize()` should be
 safe to call multiple times. Callbacks generated with the callbacks plugin will
-be automatically cleaned up during hot reload.
+be automatically cleaned-up during hot reload.
 
 ```python
 async def initialize(self) -> None:
@@ -189,14 +181,14 @@ async def initialize(self) -> None:
     self.callbacks.listen_state(self.config.entity_id, self.on_state_change)
 ```
 
-### Clean Up During Finalization
+### Use `finalize()` for Cleanup
 
 Clean up resources that shouldn't persist across reloads:
 
 ```python
 async def finalize(self) -> None:
     # Close connections, cancel external tasks, etc.
-    if hasattr(self, "session"):
+    if hasattr(self, 'session'):
         await self.session.close()
 ```
 

@@ -1,3 +1,3 @@
 #! /bin/sh
 
-docker build --no-cache -t domovoy:latest .
+docker build -t domovoy:latest .

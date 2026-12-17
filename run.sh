@@ -1,3 +1,4 @@
-#! /bin/zsh
+#!/bin/sh
+set -eu
 
-python domovoy/cli.py --config ./config.yml
+uv run domovoy run --config ./config.yml

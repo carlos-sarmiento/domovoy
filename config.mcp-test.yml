@@ -1,0 +1,31 @@
+app_suffix: _apps
+app_path: ./apps
+install_pip_dependencies: false
+timezone: America/Chicago
+
+# secrets disabled for this test run (no secrets.yml file)
+# HA disabled (no hass_url / hass_access_token)
+
+webapi:
+  port: 8765                      # avoid colliding with your usual 8081
+  address: 127.0.0.1
+  graphql:
+    enabled: false                # not needed for this test
+  webhooks:
+    enabled: false
+  mcp:
+    enabled: true
+    auth_token: mcp-test-token-1234
+    instance_name: mcp-smoke-test
+
+logs:
+  _base:
+    handlers:
+      - StreamLoggingHandler:
+          log_level: info
+          stream: "stdout"
+  _default:
+    handlers:
+      - StreamLoggingHandler:
+          log_level: info
+          stream: "stdout"

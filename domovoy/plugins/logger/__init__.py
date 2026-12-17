@@ -3,21 +3,22 @@ import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, ParamSpec
+from typing import Any, ParamSpec
 
-from domovoy.core.app_infra import AppPlugin
+from domovoy.core.app_infra import AppPlugin, AppWrapper
 from domovoy.core.context import inside_log_callback
-
-if TYPE_CHECKING:
-    from domovoy.core.app_infra import AppWrapper
+from domovoy.core.utils import get_callback_name
 
 
 class LogLevels(Enum):
+    # TRACE is a valid Domovoy log level; omitting it meant listen_log
+    # could never subscribe to messages below DEBUG.
     CRITICAL = 50
     ERROR = 40
     WARNING = 30
     INFO = 20
     DEBUG = 10
+    TRACE = 5
     NOTSET = 0
 
 
@@ -47,8 +48,8 @@ class LoggerPlugin(AppPlugin):
 
     def listen_log(
         self,
-        minimim_log_level: LogLevels,
-        callback: Callable[P, Awaitable[None] | None],
+        minimum_log_level: LogLevels,
+        callback: Callable[P, None | Awaitable[None]],
         *callback_args: P.args,
         **callback_kwargs: P.kwargs,
     ) -> str:
@@ -58,10 +59,11 @@ class LoggerPlugin(AppPlugin):
         async def log_callback(callback_id: str) -> None:
             inside_log_callback.set(True)
             try:
+                # Use get_callback_name so plain functions
+                # (non-methods) don't raise AttributeError on ``__self__``.
                 self._wrapper.logger.trace(
-                    "Calling Timer Callback: {cls_name}.{func_name}",
-                    cls_name=callback.__self__.__class__.__name__,  # type: ignore
-                    func_name=callback.__name__,
+                    "Calling Log Callback: {callback_name}",
+                    callback_name=get_callback_name(callback),
                 )
 
                 await instrumented_callback(
@@ -78,7 +80,7 @@ class LoggerPlugin(AppPlugin):
         self.__log_callbacks[callback_id] = LoggerCallbackRegistration(
             id=callback_id,
             callback=log_callback,
-            minimum_log_level=minimim_log_level,
+            minimum_log_level=minimum_log_level,
         )
 
         return callback_id
@@ -102,7 +104,9 @@ class LoggerPlugin(AppPlugin):
                 callback_registration.callback(callback_registration.id),  # type: ignore
             )
             self.__running_callbacks.add(task)
-            task.add_done_callback(self.__running_callbacks.remove)
+            # Use discard to avoid KeyError if the task is somehow
+            # already absent from the set when the done-callback fires.
+            task.add_done_callback(self.__running_callbacks.discard)
 
     def trace(
         self,
@@ -123,6 +127,8 @@ class LoggerPlugin(AppPlugin):
             extra=extra,
             **kwargs,
         )
+        # Dispatch to registered listen_log callbacks.
+        self.__run_callbacks(LogLevels.TRACE)
 
     def debug(
         self,
@@ -143,6 +149,7 @@ class LoggerPlugin(AppPlugin):
             extra=extra,
             **kwargs,
         )
+        self.__run_callbacks(LogLevels.DEBUG)
 
     def info(
         self,
@@ -163,6 +170,7 @@ class LoggerPlugin(AppPlugin):
             extra=extra,
             **kwargs,
         )
+        self.__run_callbacks(LogLevels.INFO)
 
     def warning(
         self,
@@ -183,6 +191,7 @@ class LoggerPlugin(AppPlugin):
             extra=extra,
             **kwargs,
         )
+        self.__run_callbacks(LogLevels.WARNING)
 
     def error(
         self,
@@ -203,6 +212,7 @@ class LoggerPlugin(AppPlugin):
             extra=extra,
             **kwargs,
         )
+        self.__run_callbacks(LogLevels.ERROR)
 
     def exception(
         self,
@@ -214,7 +224,7 @@ class LoggerPlugin(AppPlugin):
         extra: Mapping[str, object] | None = None,
         **kwargs: object,
     ) -> None:
-        self._wrapper.logger.exception(  # noqa: LOG004 - forwards the app's own exception() call
+        self._wrapper.logger.exception(
             msg,
             *args,
             exc_info=exc_info,
@@ -223,6 +233,8 @@ class LoggerPlugin(AppPlugin):
             extra=extra,
             **kwargs,
         )
+        # exception() is at ERROR severity.
+        self.__run_callbacks(LogLevels.ERROR)
 
     def critical(
         self,
@@ -243,6 +255,7 @@ class LoggerPlugin(AppPlugin):
             extra=extra,
             **kwargs,
         )
+        self.__run_callbacks(LogLevels.CRITICAL)
 
     def log(
         self,
@@ -265,3 +278,10 @@ class LoggerPlugin(AppPlugin):
             extra=extra,
             **kwargs,
         )
+        # Dispatch to listen_log callbacks using the closest LogLevels value
+        # that is <= the requested numeric level.
+        effective_level = LogLevels.NOTSET
+        for lvl in LogLevels:
+            if lvl.value <= level and lvl.value > effective_level.value:
+                effective_level = lvl
+        self.__run_callbacks(effective_level)

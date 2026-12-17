@@ -1,0 +1,50 @@
+{
+	"name": "Domovoy Dev",
+	"image": "ghcr.io/astral-sh/uv:python3.14-bookworm",
+	"features": {
+		"ghcr.io/devcontainers/features/git:1": {}
+	},
+	"postCreateCommand": "uv sync",
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"charliermarsh.ruff",
+				"pylance"
+			],
+			"settings": {
+				"[python]": {
+					"defaultInterpreterPath": "${containerEnv:PWD}/.venv/bin/python",
+					"linting.enabled": true,
+					"linting.ruffEnabled": true,
+					"linting.ruffPath": [
+						"${containerEnv:PWD}/.venv/bin/ruff"
+					]
+				},
+				"python.defaultInterpreterPath": "${containerEnv:PWD}/.venv/bin/python",
+				"python.linting.enabled": true,
+				"python.linting.ruffEnabled": true,
+				"python.linting.ruffPath": [
+					"${containerEnv:PWD}/.venv/bin/ruff"
+				],
+				"python.formatting.provider": "none",
+				"[python]": {
+					"editor.formatOnSave": false,
+					"editor.codeActionsOnSave": {
+						"source.organizeImports": "explicit"
+					}
+				},
+				"files.watcherExclude": {
+					"**/.git/objects/**": true,
+					"**/.git/subtree-cache/**": true,
+					"**/node_modules/**": true,
+					"**/.pytest_cache/**": true,
+					"**/.venv/**": true
+				}
+			}
+		}
+	},
+	"forwardPorts": [8081],
+	"forwardPortsActivity": {
+		"8081": "Domovoy Web API"
+	}
+}

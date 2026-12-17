@@ -72,9 +72,24 @@ class EventListener(DomovoyService):
             event_name=event_name,
         )
 
-        task = asyncio.ensure_future(asyncio.gather(*async_calls))
+        # Use return_exceptions=True so that one failing listener does
+        # not cancel the siblings; log each exception individually.  Use discard
+        # rather than remove to survive the case where the task is somehow not
+        # in the set (e.g. if stop() cleared it between add and callback).
+        async def _gather_with_logging() -> None:
+            results = await asyncio.gather(*async_calls, return_exceptions=True)
+            for result in results:
+                if isinstance(result, BaseException):
+                    _logcore.error(
+                        "Exception in event listener for {event_name}: {exc}",
+                        event_name=event_name,
+                        exc=result,
+                        exc_info=result,
+                    )
+
+        task = asyncio.ensure_future(_gather_with_logging())
         self.__running_callbacks.add(task)
-        task.add_done_callback(self.__running_callbacks.remove)
+        task.add_done_callback(self.__running_callbacks.discard)
 
     def add_listener(
         self,

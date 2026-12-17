@@ -1,91 +1,43 @@
 # Examples
 
-This section contains real-world examples extracted from production Domovoy apps.
+This gallery points at runnable app files under the repository's top-level
+`examples/` directory. The docs include those files directly so the snippets
+stay in sync with what `domovoy validate --no-config examples/<file>` and the
+test suite exercise.
 
-## Example Categories
+Copy an example into your app directory with:
 
-| Example                               | Description                                           |
-| ------------------------------------- | ----------------------------------------------------- |
-| [Simple Toggle](simple-toggle.md)     | Basic on/off automations at specific times            |
-| [State Listeners](state-listeners.md) | Reacting to entity state changes                      |
-| [Scheduling](scheduling.md)           | Time-based automations (daily, sun events, intervals) |
-| [Entity Creation](entity-creation.md) | Creating sensors, switches, and buttons               |
-| [Climate Control](climate-control.md) | HVAC and temperature management patterns              |
-| [Advanced Patterns](advanced.md)      | Mixins, concurrent operations, state machines         |
-
-## Quick Reference
-
-These snippets show how to register an app and use its plugins.
-
-### Minimal App
-
-```python
-from domovoy.applications import AppBase, EmptyAppConfig
-from domovoy.applications.registration import register_app
-
-
-class MinimalApp(AppBase[EmptyAppConfig]):
-    async def initialize(self) -> None:
-        self.log.info("App started!")
-
-
-register_app(
-    app_class=MinimalApp,
-    app_name="minimal_app",
-    config=EmptyAppConfig(),
-)
+```bash
+domovoy new-app --from-example motion_light
 ```
 
-### App with Configuration
+Or run one directly while experimenting:
 
-```python
-from dataclasses import dataclass
-from domovoy.applications import AppBase, AppConfigBase
-from domovoy.applications.registration import register_app
-
-
-@dataclass
-class MyConfig(AppConfigBase):
-    entity_id: str
-    threshold: float = 75.0
-
-
-class MyApp(AppBase[MyConfig]):
-    async def initialize(self) -> None:
-        self.log.info(
-            "Monitoring {entity} with threshold {thresh}",
-            entity=self.config.entity_id,
-            thresh=self.config.threshold,
-        )
-
-
-register_app(
-    app_class=MyApp,
-    app_name="my_app",
-    config=MyConfig(entity_id="sensor.temperature", threshold=80.0),
-)
+```bash
+domovoy run-app examples/motion_light_apps.py
 ```
 
-### Common Patterns
+## Runnable Gallery
 
-```python
-# State listener
-self.callbacks.listen_state(entity_id, self.on_change)
+| File                          | What it shows                                             | Run command                                            |
+| ----------------------------- | --------------------------------------------------------- | ------------------------------------------------------ |
+| `motion_light_apps.py`        | State listeners, `for_`, timer handles, light services    | `domovoy run-app examples/motion_light_apps.py`        |
+| `thermostat_schedule_apps.py` | `run_daily(days=...)`, `when=` guards, climate services   | `domovoy run-app examples/thermostat_schedule_apps.py` |
+| `webhook_ingester_apps.py`    | Authenticated plain-text webhook into a ServEnt sensor    | `domovoy run-app examples/webhook_ingester_apps.py`    |
+| `library_usage_apps.py`       | Registering a ready-made `domovoy.library` app            | `domovoy run-app examples/library_usage_apps.py`       |
+| `entity_dashboard_apps.py`    | Declarative ServEnt sensor, switch, select, and callbacks | `domovoy run-app examples/entity_dashboard_apps.py`    |
+| `presence_notify_apps.py`     | Presence helpers and actionable HA mobile notifications   | `domovoy run-app examples/presence_notify_apps.py`     |
+| `standalone_poller_apps.py`   | HTTP polling, `poll_into`, ServEnt target, notify plugin  | `domovoy run-app examples/standalone_poller_apps.py`   |
+| `state_machine_apps.py`       | State machine helper with ServEnt state mirroring         | `domovoy run-app examples/state_machine_apps.py`       |
 
-# Daily schedule
-self.callbacks.run_daily(self.task, "08:00:00")
+## Topic Pages
 
-# Sun event
-self.callbacks.run_daily_on_sun_event(self.task, "sunset")
-
-# Service call
-await self.hass.services.light.turn_on(entity_id=light, brightness=255)
-
-# Create entity
-sensor = await self.servents.create_sensor("id", "Name")
-```
-
-## Source Code
-
-These examples are based on production apps. See the full source files for
-complete implementations with error handling and edge cases.
+| Page                                      | Runnable source used on the page       |
+| ----------------------------------------- | -------------------------------------- |
+| [State Listeners](state-listeners.md)     | `examples/motion_light_apps.py`        |
+| [Scheduling](scheduling.md)               | `examples/thermostat_schedule_apps.py` |
+| [Entity Creation](entity-creation.md)     | `examples/entity_dashboard_apps.py`    |
+| [Climate Control](climate-control.md)     | `examples/thermostat_schedule_apps.py` |
+| [Webhooks](webhooks.md)                   | `examples/webhook_ingester_apps.py`    |
+| [Weather / Polling](weather-openmeteo.md) | `examples/standalone_poller_apps.py`   |
+| [Advanced Patterns](advanced.md)          | `examples/state_machine_apps.py`       |

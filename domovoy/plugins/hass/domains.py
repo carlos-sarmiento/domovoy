@@ -33,6 +33,12 @@ class ClimateEntity(EntityID[Literal["off", "heat", "cool", "heat_cool", "auto",
 class ConversationEntity(EntityID): ...  # TODO: Missing type
 
 
+class DateEntity(EntityID[datetime.date]): ...
+
+
+class DateTimeEntity(EntityID[datetime.datetime]): ...
+
+
 class CoverEntity(EntityID[Literal["closed", "closing", "opening", "open"]]): ...
 
 
@@ -78,7 +84,7 @@ class NotifyEntity(EntityID[datetime.datetime]): ...
 class NumberEntity(EntityID[float | int]): ...
 
 
-class PersonEntity(EntityID): ...  # TODO: Missing type
+class PersonEntity(EntityID[str]): ...
 
 
 class RemoteEntity(EntityID): ...  # TODO: Missing type
@@ -158,7 +164,7 @@ class WeatherEntity(
 ): ...
 
 
-class ZoneEntity(EntityID): ...  # TODO: Missing type
+class ZoneEntity(EntityID[str]): ...
 
 
 __defined_classes: dict[str, type[EntityID]] = {

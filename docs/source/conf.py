@@ -8,9 +8,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 # -- Project information -----------------------------------------------------
 project = "Domovoy"
-copyright = "2026, cargsl"  # noqa: A001
-author = "cargsl"
-version = "0.8.3"
+copyright = "2026, Carlos Sarmiento"
+author = "Carlos Sarmiento"
+version = "0.14"
 release = version
 
 # -- General configuration ---------------------------------------------------
@@ -66,7 +66,7 @@ html_title = "Domovoy"
 
 # Furo theme options
 html_theme_options = {
-    "source_repository": "https://github.com/cargsl/domovoy",
+    "source_repository": "https://github.com/carlos-sarmiento/domovoy",
     "source_branch": "master",
     "source_directory": "docs/source/",
 }

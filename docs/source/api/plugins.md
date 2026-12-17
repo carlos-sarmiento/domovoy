@@ -4,9 +4,10 @@ This page contains auto-generated documentation for all Domovoy plugins.
 
 ## Hass Plugin
 
-The main Home Assistant integration plugin. Provides access to entity states, service calls, triggers, and events.
+The main Home Assistant integration plugin. Provides access to entity states,
+service calls, triggers, and events.
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.plugins.hass
    :members:
    :undoc-members:
@@ -16,7 +17,7 @@ The main Home Assistant integration plugin. Provides access to entity states, se
 
 ### Hass Exceptions
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.plugins.hass.exceptions
    :members:
    :undoc-members:
@@ -27,7 +28,7 @@ The main Home Assistant integration plugin. Provides access to entity states, se
 
 Event listening and scheduling functionality.
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.plugins.callbacks
    :members:
    :undoc-members:
@@ -39,7 +40,7 @@ Event listening and scheduling functionality.
 
 Modern API for creating Home Assistant entities from Python (recommended).
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.plugins.servents
    :members:
    :undoc-members:
@@ -51,7 +52,7 @@ Modern API for creating Home Assistant entities from Python (recommended).
 
 Logging functionality scoped to each app.
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.plugins.logger
    :members:
    :undoc-members:
@@ -63,7 +64,7 @@ Logging functionality scoped to each app.
 
 App metadata and lifecycle control.
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.plugins.meta
    :members:
    :undoc-members:
@@ -75,7 +76,7 @@ App metadata and lifecycle control.
 
 Time utilities for timezone-aware operations.
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.plugins.time
    :members:
    :undoc-members:
@@ -87,10 +88,21 @@ Time utilities for timezone-aware operations.
 
 General utility functions.
 
-```{eval-rst}
+```text {eval-rst}
 .. automodule:: domovoy.plugins.utils
    :members:
    :undoc-members:
    :show-inheritance:
    :exclude-members: __init__
+```
+
+## Webhook Types
+
+Types for webhook callback handling.
+
+```text {eval-rst}
+.. automodule:: domovoy.plugins.callbacks.webhook_data
+   :members:
+   :undoc-members:
+   :show-inheritance:
 ```

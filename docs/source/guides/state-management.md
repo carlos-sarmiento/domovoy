@@ -1,6 +1,7 @@
 # State Management Guide
 
-This guide covers how Domovoy handles entity states and how to work with them effectively.
+This guide covers how Domovoy handles entity states and how to work with them
+effectively.
 
 ## State Caching
 
@@ -40,6 +41,8 @@ last_updated = entity_state.last_updated  # When any update occurred
 ```
 
 ## State Types
+
+The sections below describe state-related concepts and patterns.
 
 ### Primitive Values
 
@@ -115,6 +118,8 @@ await self.hass.wait_for_state_to_be(
 
 ## Listening to State Changes
 
+The sections below describe listener patterns and examples.
+
 ### Basic State Listening
 
 ```python
@@ -123,7 +128,6 @@ async def initialize(self) -> None:
         entity_id,
         self.on_change,
     )
-
 
 async def on_change(self, old: HassValue, new: HassValue) -> None:
     self.log.info("Changed from {old} to {new}", old=old, new=new)
@@ -155,6 +159,8 @@ self.callbacks.listen_attribute(
 
 ## Entity Lookup
 
+The sections below describe entity-related APIs and patterns.
+
 ### Find by Attribute
 
 ```python
@@ -184,13 +190,15 @@ self.hass.warn_if_entity_doesnt_exists([entity_a, entity_b])
 For entities with known types, use typed access:
 
 ```python
-sensor = entities.sensor.temperature  # This will be a SensorEntity[float | int]
+sensor = entities.sensor.temperature # This will be a SensorEntity[float | int]
 
 # Get typed state value
-value = self.hass.get_typed_state(sensor)  # This will be typed [float | int | None]
+value = self.hass.get_typed_state(sensor) # This will be typed [float | int | None]
 ```
 
 ## State Patterns
+
+The sections below describe state-related concepts and patterns.
 
 ### Debouncing State Changes
 
@@ -224,7 +232,6 @@ async def initialize(self) -> None:
         immediate=True,
     )
 
-
 async def on_change(self, entity_id: EntityID, new: HassValue) -> None:
     previous = self.previous_states.get(str(entity_id))
 
@@ -240,26 +247,30 @@ async def on_change(self, entity_id: EntityID, new: HassValue) -> None:
 
 ### Aggregating Multiple Entities
 
-Check multiple entities together:
+Use an [entity group](entity-groups.md) to check multiple
+entities together:
 
 ```python
 async def check_all_doors(self) -> None:
-    door_entities = [
+    doors = self.hass.group([
         entities.binary_sensor.front_door,
         entities.binary_sensor.back_door,
         entities.binary_sensor.garage_door,
-    ]
+    ])
 
-    states = [self.hass.get_state(door) for door in door_entities]
-
-    if all(state == "off" for state in states):
+    if doors.all("off"):
         self.log.info("All doors are closed")
     else:
-        open_doors = [door for door, state in zip(door_entities, states) if state == "on"]
-        self.log.warning("Open doors: {doors}", doors=open_doors)
+        self.log.warning("Open doors: {doors}", doors=doors.entities_in("on"))
 ```
 
+Groups also support numeric aggregation (`min()`/`max()`/`mean()`) and
+**edge-triggered aggregate listeners** (`listen_group` — "fire once when the
+last door closes"). See the [Entity Groups guide](entity-groups.md).
+
 ## Best Practices
+
+The recommendations below summarize reliable usage patterns.
 
 ### Check State Before Acting
 
@@ -286,10 +297,10 @@ if state in ("unavailable", "unknown", None):
 ```python
 from domovoy.plugins.hass.types import HassValue, EntityID
 
-
 async def process_state(
     self,
     entity_id: EntityID,
     state: HassValue,
-) -> None: ...
+) -> None:
+    ...
 ```
