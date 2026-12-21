@@ -428,7 +428,7 @@ class MixinTests(IsolatedAsyncioTestCase):
     def build(self) -> ExampleApp:
         meta = Mock(get_app_name=Mock(return_value="example"), get_status=Mock(return_value=AppStatus.RUNNING))
         log = SimpleNamespace(_wrapper=SimpleNamespace(logger=self.logger), exception=Mock())
-        plugins = [Mock() for _ in range(5)]
+        plugins = [Mock() for _ in range(13)]
         return ExampleApp(ExampleConfig(), meta, log, *plugins)  # type: ignore[arg-type]
 
     async def test_applies_saved_overrides_on_initialize_and_keeps_registered_defaults(self) -> None:

@@ -90,7 +90,7 @@ def discover_settings(
                         entity
                         for item in getattr(config, collection)
                         if isinstance(entity := getattr(item, attribute), str)
-                    )
+                    ),
                 )
             if options.weekly_setpoints and isinstance(value, list):
                 kind = "weekly_setpoints"
