@@ -481,14 +481,14 @@ wheels = [
 
 [[package]]
 name = "cron-converter"
-version = "1.3.1"
+version = "2.0.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "python-dateutil" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/75/1a/b670d969f3cf6a46322f3d28f7fd6d13294d4f20a5e132beacb1ee1981b9/cron_converter-1.3.1.tar.gz", hash = "sha256:53eb26be3eb2e0f206a6e227ca0c19b3807b44a24b39f4eda3718703e6474f4a", size = 15738, upload-time = "2025-12-02T19:03:33.633Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dc/de/de899bb9e6db0d39198f16745c60e5d87d626e685a92804bd43fccef429a/cron_converter-2.0.3.tar.gz", hash = "sha256:be900efcd4f8e89728d232c8b5726c9a7562099f93a03541028e6bd28948ebaf", size = 17580, upload-time = "2026-11-24T22:43:26.436Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/da/9e/4285b91b03ad0d641fefaa69cc39cd7978106c40f729ac0052dd98a44204/cron_converter-1.3.1-py3-none-any.whl", hash = "sha256:60c645532802e12ad09097091a5ec83a79b9b1064374e89edb0facf2ba36a697", size = 14242, upload-time = "2025-12-02T19:03:32.306Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/b6/c09f00ca4fb8a3fb927f1505e964e356d9b304101a922bba616539f1d985/cron_converter-2.0.3-py3-none-any.whl", hash = "sha256:457f46924b8b11bfa9c9cd347e3f89b10560e63e9ecb39df436b27d0c5677d9b", size = 15728, upload-time = "2026-11-24T22:43:25.42Z" },
 ]
 
 [[package]]
@@ -635,7 +635,7 @@ requires-dist = [
     { name = "apscheduler", specifier = ">=3.10.1" },
     { name = "astral", specifier = ">=3.2" },
     { name = "coloredlogs", specifier = ">=15.0.1" },
-    { name = "cron-converter", specifier = ">=1.2.1" },
+    { name = "cron-converter", specifier = ">=2.0.3" },
     { name = "cryptography", specifier = ">=44.0" },
     { name = "domovoy-typing", specifier = ">=2026.1.0" },
     { name = "httpx", specifier = ">=0.24.0" },
@@ -648,7 +648,7 @@ requires-dist = [
     { name = "python-dateutil", specifier = ">=2.8.2" },
     { name = "pytz", specifier = ">=2024.2" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "requests", specifier = ">=2.32.3" },
+    { name = "requests", specifier = ">=2.34.2" },
     { name = "servents-data-model", git = "https://github.com/carlos-sarmiento/servents-data-model?tag=v2026.09.09" },
     { name = "strawberry-graphql", specifier = ">=0.241.0" },
     { name = "watchdog", specifier = ">=5.0.2" },
